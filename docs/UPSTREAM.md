@@ -37,6 +37,7 @@ bypass the drift gate.
 | Date | Upstream tag | Result | Notes |
 | --- | --- | --- | --- |
 | 2026-12-02 | v1.4.5 | Baseline | Fork created; `custom` branched from `v1.4.5`. No sync conflicts yet. |
+| 2026-12-02 | v1.4.6 | Merged (#2), ancestry restored (#3) | Squash-only merge put the v1.4.6 tree on `custom` without the tag as an ancestor; #3 adds the merge commit the drift gate reads. No tree change beyond this log. |
 
 ## Decisions
 
