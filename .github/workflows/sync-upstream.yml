@@ -1,0 +1,166 @@
+name: sync-upstream
+
+# Daily: mirror the newest stable upstream tag to main, then merge it into custom through
+# a PR. Clean merges auto-merge once ci + drift are green. Conflicts are labelled
+# sync-conflict and block release through the drift gate.
+#
+# SYNC_TOKEN is a fine-grained PAT with contents, pull-requests and issues write. A PR
+# opened with the default GITHUB_TOKEN does not trigger downstream workflows.
+
+on:
+  schedule:
+    - cron: "17 6 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+  issues: write
+
+concurrency:
+  group: sync-upstream
+  cancel-in-progress: false
+
+env:
+  UPSTREAM_URL: https://github.com/DuarteSantos8/openGym.git
+
+jobs:
+  sync:
+    name: sync latest stable tag
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require SYNC_TOKEN
+        env:
+          SYNC_TOKEN: ${{ secrets.SYNC_TOKEN }}
+        run: |
+          if [ -z "$SYNC_TOKEN" ]; then
+            echo "::error::SYNC_TOKEN is not set. Create a fine-grained PAT (contents, pull-requests, issues: write) and add it as a repository secret."
+            exit 1
+          fi
+
+      - uses: actions/checkout@v4
+        with:
+          ref: custom
+          fetch-depth: 0
+          token: ${{ secrets.SYNC_TOKEN }}
+
+      - name: Configure git and upstream
+        run: |
+          git config user.name "opengym-sync-bot"
+          git config user.email "opengym-sync-bot@users.noreply.github.com"
+          git remote add upstream "$UPSTREAM_URL" 2>/dev/null \
+            || git remote set-url upstream "$UPSTREAM_URL"
+          git fetch --tags --force upstream
+
+      - name: Select latest stable tag
+        id: tag
+        run: |
+          chmod +x scripts/custom/*.sh
+          tag="$(scripts/custom/latest-stable-tag.sh)"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "Latest stable upstream tag: $tag"
+
+      - name: Mirror tag to main
+        env:
+          TAG: ${{ steps.tag.outputs.tag }}
+        run: |
+          git fetch origin main 2>/dev/null || true
+          git checkout -B main "refs/tags/${TAG}"
+          git push --force-with-lease origin main
+
+      - name: Build sync branch
+        id: sync
+        env:
+          TAG: ${{ steps.tag.outputs.tag }}
+        run: |
+          branch="sync/upstream-${TAG}"
+          git checkout -B "$branch" origin/custom
+          echo "branch=$branch" >> "$GITHUB_OUTPUT"
+
+          # Most days custom already contains the tag: a merge would be a no-op and
+          # gh pr create would fail ("No commits between..."). Stop cleanly instead.
+          if git merge-base --is-ancestor "refs/tags/${TAG}" origin/custom; then
+            echo "uptodate=true" >> "$GITHUB_OUTPUT"
+            echo "conflict=false" >> "$GITHUB_OUTPUT"
+            echo "custom already contains ${TAG}; nothing to sync."
+            exit 0
+          fi
+
+          echo "uptodate=false" >> "$GITHUB_OUTPUT"
+          if git merge --no-edit "refs/tags/${TAG}"; then
+            echo "conflict=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "conflict=true" >> "$GITHUB_OUTPUT"
+            # Keep the conflicted tree so an agent can resolve it on this branch.
+            git add -A
+            git commit -m "wip: merge upstream ${TAG} (conflicts)" || true
+          fi
+
+          git fetch origin "$branch" 2>/dev/null || true
+          git push --force-with-lease origin "$branch"
+
+      - name: Open or update the sync PR
+        id: pr
+        if: steps.sync.outputs.uptodate != 'true'
+        env:
+          GH_TOKEN: ${{ secrets.SYNC_TOKEN }}
+          TAG: ${{ steps.tag.outputs.tag }}
+          BRANCH: ${{ steps.sync.outputs.branch }}
+          CONFLICT: ${{ steps.sync.outputs.conflict }}
+        run: |
+          gh label create sync --color 0e8a16 --description "Automated upstream sync" 2>/dev/null || true
+          gh label create sync-conflict --color b60205 --description "Upstream sync needs conflict resolution" 2>/dev/null || true
+
+          if [ "$CONFLICT" = "true" ]; then
+            body="Automated sync of upstream \`${TAG}\` into \`custom\`.
+
+          **Conflicts detected.** Resolve them on \`${BRANCH}\`, run the checks in \`AGENTS.md\`, and push. Do not bypass the drift gate.
+
+          See \`docs/UPSTREAM.md\` for the conflict routine."
+          else
+            body="Automated sync of upstream \`${TAG}\` into \`custom\`.
+
+          Clean merge. Auto-merge is enabled; \`ci\` and \`drift\` must pass.
+
+          See \`docs/UPSTREAM.md\`."
+          fi
+
+          number="$(gh pr list --head "$BRANCH" --state open --json number --jq '.[0].number // empty')"
+          if [ -z "$number" ]; then
+            gh pr create --base custom --head "$BRANCH" \
+              --title "sync: upstream ${TAG}" --body "$body" --label sync >/dev/null
+            number="$(gh pr list --head "$BRANCH" --state open --json number --jq '.[0].number')"
+          else
+            gh pr edit "$number" --title "sync: upstream ${TAG}" --body "$body"
+          fi
+          echo "number=$number" >> "$GITHUB_OUTPUT"
+
+      - name: Enable auto-merge (clean)
+        if: steps.sync.outputs.uptodate != 'true' && steps.sync.outputs.conflict == 'false'
+        env:
+          GH_TOKEN: ${{ secrets.SYNC_TOKEN }}
+        run: gh pr merge "${{ steps.pr.outputs.number }}" --auto --squash --delete-branch
+
+      - name: Flag the conflict
+        if: steps.sync.outputs.uptodate != 'true' && steps.sync.outputs.conflict == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.SYNC_TOKEN }}
+          TAG: ${{ steps.tag.outputs.tag }}
+          BRANCH: ${{ steps.sync.outputs.branch }}
+        run: |
+          gh pr edit "${{ steps.pr.outputs.number }}" --add-label sync-conflict
+
+          title="sync-conflict: upstream ${TAG}"
+          existing="$(gh issue list --label sync-conflict --state open --search "$title in:title" --json number --jq '.[0].number // empty')"
+          if [ -z "$existing" ]; then
+            gh issue create --title "$title" --label sync-conflict --body \
+              "The sync of upstream \`${TAG}\` into \`custom\` has conflicts.
+
+          PR: #${{ steps.pr.outputs.number }} (branch \`${BRANCH}\`)
+
+          Resolve on the branch, run the checks in \`AGENTS.md\`, push, and let the PR merge. Releases stay blocked until drift is green."
+          fi
+
+      - name: Nothing to sync
+        if: steps.sync.outputs.uptodate == 'true'
+        run: echo "custom already contains ${{ steps.tag.outputs.tag }}; no PR opened."

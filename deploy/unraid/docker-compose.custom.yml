@@ -1,0 +1,24 @@
+# Deployment-only override for the moults31/openGym fork.
+#
+# Merged on top of upstream docker-compose.yml:
+#   docker compose \
+#     --project-directory /mnt/user/appdata/opengym \
+#     --env-file .env --env-file .env.deploy \
+#     -f docker-compose.yml -f docker-compose.custom.yml \
+#     pull
+#
+# OPENGYM_TAG is written by the deploy script (and by release-deploy.yml). It is an
+# immutable custom tag such as v1.4.5-custom.1, never `latest`.
+#
+# This file changes image names only. It does not touch ports, volumes, env, profiles or
+# app code, so upstream changes to docker-compose.yml keep working.
+
+services:
+  api:
+    image: ghcr.io/moults31/opengym-api:${OPENGYM_TAG:?set OPENGYM_TAG}
+
+  web:
+    image: ghcr.io/moults31/opengym-web:${OPENGYM_TAG:?set OPENGYM_TAG}
+
+  mcp:
+    image: ghcr.io/moults31/opengym-mcp:${OPENGYM_TAG:?set OPENGYM_TAG}

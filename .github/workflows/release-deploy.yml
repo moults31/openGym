@@ -1,0 +1,254 @@
+name: release-deploy
+
+# On a green `custom`: re-check drift, build public images, deploy staging, smoke test,
+# deploy production, and tag the release.
+#
+# Emergency brake: the repository variable DEPLOY_PAUSED must be exactly "false".
+# A workflow_dispatch with an existing `tag` deploys that image without rebuilding.
+
+on:
+  push:
+    branches: [custom]
+    # Docs and agent instructions do not change the images; skip the deploy for them.
+    paths-ignore:
+      - '*.md'
+      - 'docs/**'
+      - '.opencode/**'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Existing image tag to deploy (blank = build from this commit)"
+        required: false
+        type: string
+      build_only:
+        description: "Build and push images only; skip staging, production and the release tag"
+        required: false
+        type: boolean
+        default: false
+
+concurrency:
+  group: release-deploy
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+  packages: write
+
+env:
+  IMAGE_PREFIX: ghcr.io/moults31/opengym
+  UPSTREAM_URL: https://github.com/DuarteSantos8/openGym.git
+
+jobs:
+  gate:
+    name: gate (drift + identity)
+    if: ${{ vars.DEPLOY_PAUSED == 'false' || inputs.build_only == true }}
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.identity.outputs.tag }}
+      app_build: ${{ steps.identity.outputs.app_build }}
+      version: ${{ steps.identity.outputs.version }}
+      build: ${{ steps.identity.outputs.build }}
+      sha: ${{ steps.identity.outputs.sha }}
+      short: ${{ steps.identity.outputs.short }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Fetch upstream tags
+        run: |
+          git remote add upstream "$UPSTREAM_URL" 2>/dev/null \
+            || git remote set-url upstream "$UPSTREAM_URL"
+          git fetch --tags --force upstream
+
+      - name: Drift gate
+        run: |
+          chmod +x scripts/custom/*.sh
+          scripts/custom/check-drift.sh HEAD
+
+      - name: Compute release identity
+        id: identity
+        env:
+          INPUT_TAG: ${{ inputs.tag }}
+        run: |
+          version="$(node -e "process.stdout.write(JSON.parse(require('fs').readFileSync('api/package.json','utf8')).version)")"
+          sha="${GITHUB_SHA}"
+          short="${sha::7}"
+          app_build="custom.${short}"
+
+          if [ -n "${INPUT_TAG:-}" ]; then
+            tag="$INPUT_TAG"
+            build="false"
+          else
+            tag="v${version}-custom.${GITHUB_RUN_NUMBER}"
+            build="true"
+          fi
+
+          {
+            echo "version=$version"
+            echo "tag=$tag"
+            echo "app_build=$app_build"
+            echo "build=$build"
+            echo "sha=$sha"
+            echo "short=$short"
+          } >> "$GITHUB_OUTPUT"
+
+          echo "release: version=${version} tag=${tag} app_build=${app_build} build=${build}"
+
+  build:
+    name: build and push ${{ matrix.image }}
+    needs: gate
+    if: needs.gate.outputs.build == 'true'
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - image: api
+            context: ./api
+            file: ./api/Dockerfile
+          - image: web
+            context: .
+            file: ./web/Dockerfile
+          - image: mcp
+            context: .
+            file: ./mcp/Dockerfile
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build date
+        id: date
+        run: echo "value=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$GITHUB_OUTPUT"
+
+      - uses: docker/setup-qemu-action@v3
+      - uses: docker/setup-buildx-action@v3
+
+      - name: Log in to GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.repository_owner }}
+          # A PAT with Packages: write can push to packages first created by another
+          # repository. Falls back to the sync token if it carries that permission.
+          password: ${{ secrets.GHCR_TOKEN || secrets.SYNC_TOKEN }}
+
+      - name: Build and push
+        uses: docker/build-push-action@v6
+        with:
+          context: ${{ matrix.context }}
+          file: ${{ matrix.file }}
+          platforms: linux/amd64
+          push: true
+          tags: |
+            ${{ env.IMAGE_PREFIX }}-${{ matrix.image }}:${{ needs.gate.outputs.tag }}
+            ${{ env.IMAGE_PREFIX }}-${{ matrix.image }}:sha-${{ needs.gate.outputs.short }}
+            ${{ env.IMAGE_PREFIX }}-${{ matrix.image }}:custom
+          build-args: |
+            VERSION=${{ needs.gate.outputs.version }}
+            VCS_REF=${{ needs.gate.outputs.sha }}
+            BUILD_DATE=${{ steps.date.outputs.value }}
+            APP_BUILD=${{ needs.gate.outputs.app_build }}
+          cache-from: type=gha,scope=release-${{ matrix.image }}
+          cache-to: type=gha,mode=max,scope=release-${{ matrix.image }}
+
+  deploy-staging:
+    name: deploy staging
+    needs: [gate, build]
+    if: >-
+      inputs.build_only != true &&
+      always() &&
+      needs.gate.result == 'success' &&
+      (needs.build.result == 'success' || needs.build.result == 'skipped')
+    runs-on: ubuntu-latest
+    environment: staging
+    steps:
+      - name: Join Tailscale
+        uses: tailscale/github-action@v4
+        with:
+          oauth-client-id: ${{ secrets.TS_OAUTH_CLIENT_ID }}
+          oauth-secret: ${{ secrets.TS_OAUTH_SECRET }}
+          tags: tag:ci
+
+      - name: Install deploy key
+        run: |
+          mkdir -p ~/.ssh
+          printf '%s\n' "${{ secrets.UNRAID_SSH_KEY }}" > ~/.ssh/opengym_deploy
+          chmod 600 ~/.ssh/opengym_deploy
+          for host in "${{ vars.UNRAID_HOST }}"; do
+            ssh-keyscan -H "$host" >> ~/.ssh/known_hosts 2>/dev/null || true
+          done
+
+      - name: Deploy staging
+        run: |
+          ssh -i ~/.ssh/opengym_deploy -o BatchMode=yes root@${{ vars.UNRAID_HOST }} \
+            "staging ${{ needs.gate.outputs.tag }}"
+
+      - name: Smoke test staging
+        run: |
+          for attempt in $(seq 1 30); do
+            if curl -fsS --max-time 5 "http://${{ vars.UNRAID_HOST }}:${{ vars.STAGING_WEB_PORT || '8081' }}/api/health"; then
+              exit 0
+            fi
+            sleep 2
+          done
+          echo "staging smoke test failed" >&2
+          exit 1
+
+  deploy-production:
+    name: deploy production
+    needs: [gate, build, deploy-staging]
+    if: needs.deploy-staging.result == 'success'
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - name: Join Tailscale
+        uses: tailscale/github-action@v4
+        with:
+          oauth-client-id: ${{ secrets.TS_OAUTH_CLIENT_ID }}
+          oauth-secret: ${{ secrets.TS_OAUTH_SECRET }}
+          tags: tag:ci
+
+      - name: Install deploy key
+        run: |
+          mkdir -p ~/.ssh
+          printf '%s\n' "${{ secrets.UNRAID_SSH_KEY }}" > ~/.ssh/opengym_deploy
+          chmod 600 ~/.ssh/opengym_deploy
+          for host in "${{ vars.UNRAID_HOST }}"; do
+            ssh-keyscan -H "$host" >> ~/.ssh/known_hosts 2>/dev/null || true
+          done
+
+      - name: Deploy production
+        run: |
+          # The deploy script health-checks 127.0.0.1:${WEB_PORT} on the host and rolls
+          # back to the previous tag if it fails, so its exit code is the gate.
+          ssh -i ~/.ssh/opengym_deploy -o BatchMode=yes root@${{ vars.UNRAID_HOST }} \
+            "deploy ${{ needs.gate.outputs.tag }}"
+
+  tag-release:
+    name: tag release
+    needs: [gate, deploy-production]
+    if: needs.deploy-production.result == 'success'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Create tag and release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ needs.gate.outputs.tag }}
+          SHA: ${{ needs.gate.outputs.sha }}
+          VERSION: ${{ needs.gate.outputs.version }}
+          APP_BUILD: ${{ needs.gate.outputs.app_build }}
+        run: |
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "release $TAG already exists"
+            exit 0
+          fi
+          gh release create "$TAG" \
+            --target "$SHA" \
+            --title "$TAG" \
+            --notes "Custom openGym build \`${APP_BUILD}\` from upstream ${VERSION}.
+
+          Images: \`ghcr.io/moults31/opengym-{api,web,mcp}:${TAG}\`"

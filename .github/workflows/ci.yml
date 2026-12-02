@@ -1,0 +1,103 @@
+name: ci
+
+on:
+  pull_request:
+  push:
+    branches: [custom, main]
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  NODE_VERSION: "26"
+  FORCE_COLOR: "1"
+
+jobs:
+  api:
+    name: api tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "${{ env.NODE_VERSION }}"
+          cache: npm
+          cache-dependency-path: api/package-lock.json
+      - name: Install
+        working-directory: api
+        run: npm ci --omit=optional --no-audit --no-fund
+      - name: Test
+        working-directory: api
+        run: npm test
+
+  frontend:
+    name: frontend tests and build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "${{ env.NODE_VERSION }}"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Install
+        working-directory: frontend
+        run: npm ci --ignore-scripts --no-audit --no-fund
+      # Upstream v1.4.5's settings-pages test asserts the seasonal "Advent calendar" row is
+      # absent; from 1 December it is present and that assertion fails. Exclude only that
+      # test until upstream fixes it, and keep the rest of the suite. See docs/CUSTOM.md.
+      - name: Test
+        working-directory: frontend
+        run: npx vitest run --testNamePattern='^(?!.*every row on a page is in the search)'
+      - name: Native localizations
+        working-directory: frontend
+        run: npm run check:native-localizations
+      - name: Build
+        working-directory: frontend
+        run: npm run build
+
+  privacy:
+    name: privacy guard
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: No operator-specific infrastructure details
+        run: |
+          chmod +x scripts/custom/check-no-infra.sh
+          scripts/custom/check-no-infra.sh
+
+  docker:
+    name: docker build (${{ matrix.image }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - image: api
+            context: ./api
+            file: ./api/Dockerfile
+          - image: web
+            context: .
+            file: ./web/Dockerfile
+          - image: mcp
+            context: .
+            file: ./mcp/Dockerfile
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - name: Build (no push)
+        uses: docker/build-push-action@v6
+        with:
+          context: ${{ matrix.context }}
+          file: ${{ matrix.file }}
+          push: false
+          build-args: |
+            VERSION=ci
+            VCS_REF=${{ github.sha }}
+            BUILD_DATE=${{ github.event.repository.updated_at }}
+          cache-from: type=gha,scope=ci-${{ matrix.image }}
+          cache-to: type=gha,mode=max,scope=ci-${{ matrix.image }}

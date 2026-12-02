@@ -1,0 +1,75 @@
+# Custom changes
+
+This fork tracks upstream `DuarteSantos8/openGym`. Every custom commit is listed here with
+its reason. **Deployment-only** is the default: no application code changes.
+
+Upstream base: **v1.4.5**.
+
+## Rules
+
+1. Custom changes live in `deploy/`, `.github/workflows/`, `docs/`, `AGENTS.md` and
+   `.opencode/`.
+2. App-code changes need a `feature/*` branch, an entry here, and a test.
+3. Keep the diff small enough to upstream later. If a change would be useful upstream,
+   write it so it can be proposed there.
+4. Never change `ORIGIN`, `RP_ID`, the public hostname, or its tunnel/serve configuration
+   without an explicit decision recorded in `docs/UPSTREAM.md`.
+
+## Change log
+
+| Change | Files | Why |
+| --- | --- | --- |
+| Fork and branch model (`main` mirror, `custom` deploy) | git branches | Keep upstream clean while allowing deployment commits. |
+| Project instructions for agents | `AGENTS.md`, `.opencode/` | Make the fork's rules explicit and repeatable. |
+| CI workflow | `.github/workflows/ci.yml` | Test API and frontend, and build all three images without pushing. |
+| Upstream sync workflow | `.github/workflows/sync-upstream.yml` | Daily mirror of the latest stable tag and a sync PR into `custom`. |
+| Drift gate | `.github/workflows/drift.yml` | Fail when `custom` does not contain the latest stable upstream tag. |
+| Release/deploy workflow | `.github/workflows/release-deploy.yml` | Build public images, deploy staging, smoke test, deploy production, tag release. |
+| Rollback workflow | `.github/workflows/rollback.yml` | One-click switch back to a known image tag. |
+| Unraid deploy assets | `deploy/unraid/` | Compose override, forced-command deploy script, bootstrap/recovery notes. |
+| Custom-change and sync logs | `docs/CUSTOM.md`, `docs/UPSTREAM.md` | Audit trail for the fork. |
+| Inventory of the live host | `docs/INVENTORY.md` | Record what actually runs, including divergence from the original plan. |
+| Tailscale sidecar for production | `deploy/unraid/docker-compose.tailscale.yml` | Preserve the node, IP and Serve config across the move to compose. |
+
+## Repository settings (configured 2026-12-02)
+
+- `custom` is the default branch and is protected: pull request required, `ci` and `drift`
+  required, no force pushes, no deletions.
+- Squash-only merges; auto-merge enabled; merged branches deleted.
+- Repository variable `DEPLOY_PAUSED=false` — deploys are **on**. The first full release
+  was `v1.4.5-custom.9` (build → staging → production → release tag).
+- Labels `sync` and `sync-conflict`.
+- Upstream workflows disabled **via the API** (files left intact so upstream syncs do not
+  conflict): `cla.yml`, `cla-issue.yml`, `docker-publish.yml`, `ios.yml`, `mirror.yml`,
+  `pages.yml`, `release-check.yml`. `audit.yml`, `test.yml` and the new workflows stay
+  active.
+- Secrets `UNRAID_SSH_KEY`, `SYNC_TOKEN`, `TS_OAUTH_CLIENT_ID` and `TS_OAUTH_SECRET` are
+  set.
+- Host port and other operator values are in the private operator note, not in this repo.
+
+## Known upstream CI issue (December)
+
+Upstream v1.4.5's `frontend/src/views/settings-pages.test.jsx` asserts that the seasonal
+"Advent calendar" row is absent. From 1 December the row is present, so the test fails
+(5 cases). This is an upstream test bug, not a change in this fork. `ci.yml` excludes only
+that test with a negative `--testNamePattern` and runs the rest of the suite. Remove the
+exclusion when upstream fixes it. No application code is changed.
+
+## Deliberately not changed
+
+- Application code, dependencies, database schema, API surface.
+- `ORIGIN`, `RP_ID`, passkey configuration, public URL.
+- The upstream trainers feature (stays off unless a later decision turns it on).
+- Social features (deferred until fork, sync, staging and deploy are stable).
+
+## Resolved divergence from the original migration plan
+
+The plan assumed a Cloudflare-tunnelled **compose stack** on port 8080. The live host was
+actually a single **Unraid docker-manager container** whose public hostname was its **own
+Tailscale node** (Serve, tailnet-only). See the private operator note for addresses and
+ports.
+
+**Resolved 2026-12-02:** production now runs the compose stack with a Tailscale sidecar
+that reuses the existing node state, preserving the node and Serve config. The host port
+is operator-specific. The old container is stopped and its image is tagged
+`opengym:pre-fork`; its data at the appdata root is left untouched for rollback.

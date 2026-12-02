@@ -8,6 +8,7 @@ data/
 
 # Local config
 .env
+.env.deploy
 
 # Build output / deps
 frontend/dist/

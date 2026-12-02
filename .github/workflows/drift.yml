@@ -1,0 +1,36 @@
+name: drift
+
+on:
+  pull_request:
+  push:
+    branches: [custom]
+  schedule:
+    - cron: "37 6 * * *"
+  workflow_dispatch:
+
+concurrency:
+  group: drift-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  drift:
+    name: latest upstream tag is in this ref
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Fetch upstream tags
+        run: |
+          git remote add upstream https://github.com/DuarteSantos8/openGym.git 2>/dev/null \
+            || git remote set-url upstream https://github.com/DuarteSantos8/openGym.git
+          git fetch --tags --force upstream
+
+      - name: Check drift
+        run: |
+          chmod +x scripts/custom/*.sh
+          scripts/custom/check-drift.sh HEAD

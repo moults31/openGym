@@ -1,0 +1,56 @@
+name: rollback
+
+# Switch production back to a known-good image tag. Deliberately not gated by
+# DEPLOY_PAUSED: the emergency brake stops new releases, not recovery.
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Image tag to roll back to (e.g. v1.4.5-custom.1)"
+        required: true
+        type: string
+
+concurrency:
+  group: release-deploy
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  rollback:
+    name: rollback production
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - name: Validate tag
+        env:
+          TAG: ${{ inputs.tag }}
+        run: |
+          if ! printf '%s' "$TAG" | grep -Eq '^[A-Za-z0-9._-]+$'; then
+            echo "::error::invalid tag: $TAG"
+            exit 1
+          fi
+
+      - name: Join Tailscale
+        uses: tailscale/github-action@v4
+        with:
+          oauth-client-id: ${{ secrets.TS_OAUTH_CLIENT_ID }}
+          oauth-secret: ${{ secrets.TS_OAUTH_SECRET }}
+          tags: tag:ci
+
+      - name: Install deploy key
+        run: |
+          mkdir -p ~/.ssh
+          printf '%s\n' "${{ secrets.UNRAID_SSH_KEY }}" > ~/.ssh/opengym_deploy
+          chmod 600 ~/.ssh/opengym_deploy
+          for host in "${{ vars.UNRAID_HOST }}"; do
+            ssh-keyscan -H "$host" >> ~/.ssh/known_hosts 2>/dev/null || true
+          done
+
+      - name: Roll back
+        run: |
+          # The deploy script health-checks 127.0.0.1:${WEB_PORT} after the switch.
+          ssh -i ~/.ssh/opengym_deploy -o BatchMode=yes root@${{ vars.UNRAID_HOST }} \
+            "rollback ${{ inputs.tag }}"
