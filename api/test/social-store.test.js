@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { createSocialStore } from '../social/store.js';
 import { diffRoutine, diffSchedule } from '../social/history.js';
-import { cleanRoutinePayload, cleanWeek } from '../social/clean.js';
+import { cleanRoutinePayload, cleanWeek, cleanSharedWorkout } from '../social/clean.js';
 
 const cfg = { shareDays: 30, maxShares: 200, maxRoutines: 50, maxSchedules: 10, historyEntries: 100 };
 
@@ -46,6 +46,28 @@ test('validators reject empty routines, foreign ids and a fifth routine on a day
   assert.throws(() => cleanWeek({ 1: ['sr_aaaaaaaaaaaaaaaa', 'sr_bbbbbbbbbbbbbbbb', 'sr_cccccccccccccccc', 'sr_dddddddddddddddd', 'sr_eeeeeeeeeeeeeeee'] }), /four/);
 });
 
+test('a deleted account leaves no display name in a history it left earlier', t => {
+  const s = store(t);
+  s.mutate(d => {
+    d.routines.push({
+      id: 'sr_bbbbbbbbbbbbbbbb', rev: 2, createdBy: 'u_a', members: ['u_a'],
+      payload: { name: 'Push', ex: [{ id: 'bench' }] },
+      history: [
+        { rev: 1, by: { id: 'u_c', name: 'Chris' }, at: 1, changes: [] },
+        { rev: 2, by: { id: 'u_a', name: 'Anna' }, at: 2, changes: [] },
+      ],
+    });
+    d.schedules.push({
+      id: 'sc_bbbbbbbbbbbbbbbb', rev: 2, name: 'Week', createdBy: 'u_a', members: ['u_a'],
+      week: {}, history: [{ rev: 1, by: { id: 'u_c', name: 'Chris' }, at: 1, changes: [] }],
+    });
+  });
+  s.removeUser('u_c');
+  assert.equal(s.get().routines[0].history[0].by.name, '');
+  assert.equal(s.get().schedules[0].history[0].by.name, '');
+  assert.equal(s.get().routines[0].history[1].by.name, 'Anna');
+});
+
 test('removing a person transfers a routine and cleans schedules and shares', t => {
   const s = store(t);
   s.mutate(d => {
@@ -66,4 +88,28 @@ test('removing a person transfers a routine and cleans schedules and shares', t 
   assert.deepEqual(d.schedules[0].members, ['u_b']);
   assert.equal(d.shares.length, 0);
   assert.equal(d.routines[0].history[0].by.name, '');
+});
+
+
+test('a shared workout keeps the set shape that decides PRs and volume', () => {
+  const out = cleanSharedWorkout({
+    d: '2026-12-01', name: 'Push', start: 1, end: 2,
+    entries: [{
+      id: 'bench', target: { mode: 'reps', sets: 3, reps: 8, weight: 60, dbLoad: 'each', note: 'secret' },
+      sets: [
+        { w: 40, r: 8, done: true, phase: 'warmup', warmup: true },
+        { w: 60, r: 8, done: true, type: 'dropset', drops: [{ w: 50, r: 8 }] },
+        { m: 400, done: true, type: 'restpause', clusters: [{ r: 2, restSec: 15 }] },
+      ],
+    }],
+  }, 'kg');
+  const sets = out.entries[0].sets;
+  assert.equal(sets[0].phase, 'warmup');
+  assert.equal(sets[0].warmup, true);
+  assert.equal(sets[1].type, 'dropset');
+  assert.deepEqual(sets[1].drops, [{ w: 50, r: 8 }]);
+  assert.equal(sets[2].m, 400);
+  assert.deepEqual(sets[2].clusters, [{ r: 2, restSec: 15 }]);
+  assert.equal(out.entries[0].target.note, undefined);
+  assert.equal(out.entries[0].target.dbLoad, 'each');
 });

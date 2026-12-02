@@ -5,7 +5,7 @@
 // snapshot; later edits to the sender's workout do not travel. The copy is labelled with who it
 // came from and the share id, which is also the guard against adding the same share twice.
 import { uid, todayISO } from './format.js'
-import { convertExact, mapEntryWeights } from './units.js'
+import { convertExact, convertStep, mapEntryWeights } from './units.js'
 import { beatsWeight, betterWeight } from './exercises.js'
 import { isWarmupRow } from './workout-model.js'
 import { sessionPrs } from './finish-workout.js'
@@ -23,10 +23,11 @@ export function previewShareWorkout(S, share) {
   const from = share?.workout?.unit === 'lb' ? 'lb' : 'kg'
   const to = S?.unit === 'lb' ? 'lb' : 'kg'
   const c = (v, prev) => (v == null ? prev : convertExact(v, from, to))
+  const cInc = (v, prev) => (v == null ? prev : convertStep(v, from, to))
   return {
     ...clone(share?.workout),
     unit: to,
-    entries: list(share?.workout?.entries).filter(isMap).map(e => mapEntryWeights(e, c, e, c)),
+    entries: list(share?.workout?.entries).filter(isMap).map(e => mapEntryWeights(e, c, e, cInc)),
   }
 }
 
@@ -36,9 +37,10 @@ export function workoutFromShare(S, share) {
   const from = share?.workout?.unit === 'lb' ? 'lb' : 'kg'
   const to = S?.unit === 'lb' ? 'lb' : 'kg'
   const c = (v, prev) => (v == null ? prev : convertExact(v, from, to))
+  const cInc = (v, prev) => (v == null ? prev : convertStep(v, from, to))
   const entries = list(share?.workout?.entries)
     .filter(isMap)
-    .map(e => mapEntryWeights(e, c, e, c))
+    .map(e => mapEntryWeights(e, c, e, cInc))
   for (const def of list(share?.workout?.customEx)) {
     if (!isMap(def) || typeof def.id !== 'string') continue
     S.customEx = list(S.customEx)

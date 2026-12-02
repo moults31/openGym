@@ -99,7 +99,6 @@ export function createSocialStore({ file, now = Date.now, cfg, log = console } =
       d.routines = d.routines.filter(r => {
         if (!Array.isArray(r.members) || !r.members.includes(uid)) return true;
         r.members = r.members.filter(x => x !== uid);
-        for (const h of Array.isArray(r.history) ? r.history : []) if (h.by?.id === uid) h.by = { id: uid, name: '' };
         if (r.createdBy === uid) r.createdBy = r.members[0] || null;
         if (!r.members.length) { removedRoutineIds.add(r.id); return false; }
         return true;
@@ -107,10 +106,14 @@ export function createSocialStore({ file, now = Date.now, cfg, log = console } =
       d.schedules = d.schedules.filter(s => {
         if (!Array.isArray(s.members) || !s.members.includes(uid)) return true;
         s.members = s.members.filter(x => x !== uid);
-        for (const h of Array.isArray(s.history) ? s.history : []) if (h.by?.id === uid) h.by = { id: uid, name: '' };
         if (s.createdBy === uid) s.createdBy = s.members[0] || null;
         return s.members.length > 0;
       });
+      // The person may have left (or been removed from) an object long before the account was
+      // deleted; their name still rides in that object's history. Clear every history entry, not
+      // only the objects they are still a member of.
+      for (const r of d.routines) for (const h of Array.isArray(r.history) ? r.history : []) if (h.by?.id === uid) h.by = { id: uid, name: '' };
+      for (const s of d.schedules) for (const h of Array.isArray(s.history) ? s.history : []) if (h.by?.id === uid) h.by = { id: uid, name: '' };
       // A routine that went away takes its days out of every schedule.
       if (removedRoutineIds.size) {
         for (const s of d.schedules) {

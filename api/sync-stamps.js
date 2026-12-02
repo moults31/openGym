@@ -54,6 +54,9 @@ const keepNewerShared = (cur, next) => {
   for (let i = 0; i < next.routines.length; i++) {
     const x = next.routines[i];
     if (!isMap(x) || x.id == null || !isMap(x.shared) || typeof x.shared.id !== 'string') continue;
+    // The member's own unsaved edit (the editor marks it before the debounce lands) is not a
+    // stale mirror; leave it for the editor's save/conflict bar.
+    if (x.shared.dirty || x.shared.failed || x.shared.conflict) continue;
     const o = old.get(String(x.id));
     if (!o || !isMap(o.shared) || o.shared.id !== x.shared.id) continue;
     const a = Number(o.shared.rev) || 0, b = Number(x.shared.rev) || 0;

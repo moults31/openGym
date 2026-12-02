@@ -21,7 +21,9 @@ function summary(uid, user, w) {
     if (!ex.includes(id)) ex.push(id);
     for (const s of Array.isArray(e.sets) ? e.sets : []) if (isMap(s) && s.done !== false) sets++;
   }
-  const by = isMap(w._by) && typeof w._by.name === 'string' && w._by.name ? { id: w._by.id || null, name: w._by.name } : null;
+  // Only a shared copy credits a person. A trainer-assigned workout's `_by` names the trainer
+  // and the relationship; that stays out of the family feed.
+  const by = isMap(w._by) && w._by.kind === 'social' && typeof w._by.name === 'string' && w._by.name ? { id: w._by.id || null, name: w._by.name } : null;
   return {
     user: { id: uid, name: user.name },
     workoutId: w.id != null ? String(w.id) : `${w.d}|${w.start || ''}`,
@@ -32,7 +34,7 @@ function summary(uid, user, w) {
     sets,
     exercises: ex.slice(0, 20),
     prs: (Array.isArray(w.prs) ? w.prs : []).filter(x => typeof x === 'string').slice(0, 20),
-    ...(typeof w.routineId === 'string' ? { routineId: w.routineId } : {}),
+    ...(typeof w.routineId === 'string' && !w.routineId.startsWith('tr_') ? { routineId: w.routineId } : {}),
     ...(by ? { by } : {}),
   };
 }

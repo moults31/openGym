@@ -32,6 +32,8 @@ Upstream base: **v1.4.5**.
 | Tailscale sidecar for production | `deploy/unraid/docker-compose.tailscale.yml` | Preserve the node, IP and Serve config across the move to compose. |
 | Family/social mode (`SOCIAL=on`) | `api/social/`, `frontend/src/lib/social-*`, `frontend/src/store/useSocial.js`, `frontend/src/views/Family.jsx`, `frontend/src/components/SocialSheets.jsx`, `frontend/src/components/FamilyCard.jsx`, `frontend/src/components/FamilyScheduleCard.jsx`, `docs/SOCIAL.md` | A private, trusted-instance social layer: people, family feed, co-edited shared routines with a history, workout copies and live-followed weekly schedules. App code, kept modular and behind `SOCIAL`. |
 
+The feature also touches these upstream files, which is why it is app code: `api/server.js` (mount, config, budgets, deletion cleanup), `api/sync-stamps.js` (shared-rev guard), `api/openapi.yaml`, `api/Dockerfile`, `frontend/src/App.jsx`, `components/TabBar.jsx`, `lib/sync-merge.js`, `sheets.jsx`, `store/useStore.js`, `views/{Home,Plan,RoutineEdit}.jsx`, `scripts/build-api-docs.mjs`, `website/api.html`.
+
 ## Repository settings (configured 2026-12-02)
 
 - `custom` is the default branch and is protected: pull request required, `ci` and `drift`
@@ -58,7 +60,7 @@ exclusion when upstream fixes it. No application code is changed.
 
 ## Deliberately not changed
 
-- Upstream application code outside the family/social module, dependencies, database schema, and the rest of the API surface.
+- Upstream application code outside the family/social module (the module adds a few hooks into `server.js`, sync merge, routing and RoutineEdit/Plan), dependencies, database schema, and the rest of the API surface.
 - `ORIGIN`, `RP_ID`, passkey configuration, public URL.
 - The upstream trainers feature (stays off unless a later decision turns it on).
 - The upstream Community library's behaviour (untouched; `LIBRARY` stays off unless asked for).

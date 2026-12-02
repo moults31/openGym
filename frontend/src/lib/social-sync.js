@@ -9,7 +9,7 @@
 // uses, and S.socialSchedule remembers which entries belonged to the shared schedule so the next
 // change can take exactly those out again and leave the member's own routines alone.
 import { uid } from './format.js'
-import { convertExact, mapTargetWeights } from './units.js'
+import { convertExact, convertStep, mapTargetWeights } from './units.js'
 
 const clone = v => (v === undefined ? null : JSON.parse(JSON.stringify(v)))
 const isMap = v => !!v && typeof v === 'object' && !Array.isArray(v)
@@ -25,7 +25,7 @@ export function convertRoutine(routine, from, to) {
   const out = clone(routine) || {}
   if (from === to) return out
   const c = (v, prev) => (v == null ? prev : convertExact(v, from, to))
-  const cInc = (v, prev) => (v == null ? prev : convertExact(v, from, to))
+  const cInc = (v, prev) => (v == null ? prev : convertStep(v, from, to))
   out.ex = list(out.ex).map(e => (isMap(e) ? mapTargetWeights(e, c, e, cInc) : e))
   return out
 }

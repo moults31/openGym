@@ -58,11 +58,13 @@ export function socialRoutes(deps) {
     createdAt: s.createdAt, updatedAt: s.updatedAt,
   });
   const routineOr404 = (id, user) => {
+    if (!socialIdOk(id)) throw new SocialError(404, 'not-found', 'no such shared routine');
     const r = store.get().routines.find(x => x.id === id);
     if (!r || !(r.members || []).includes(user.id)) throw new SocialError(404, 'not-found', 'no such shared routine');
     return r;
   };
   const scheduleOr404 = (id, user) => {
+    if (!socialIdOk(id)) throw new SocialError(404, 'not-found', 'no such shared schedule');
     const s = store.get().schedules.find(x => x.id === id);
     if (!s || !(s.members || []).includes(user.id)) throw new SocialError(404, 'not-found', 'no such shared schedule');
     return s;
@@ -403,11 +405,12 @@ export function socialRoutes(deps) {
         const workout = cleanSharedWorkout(w, S.unit);
         const customEx = customForWorkout(S, workout);
         if (customEx.length) workout.customEx = customEx;
-        const all = (deps.users ? deps.users() : []).filter(u => u && !u.disabled && u.id !== user.id);
-        const targets = body.to == null
-          ? all.map(u => u.id).slice(0, cfg.maxMembers || 20)
-          : cleanTargets(body.to, user.id, userById, cfg);
+        // A missing `to` is an empty target list, never everyone: the UI defaults to all, but a
+        // partial or buggy client must not broadcast a private workout.
+        if (!Array.isArray(body.to) || !body.to.length) throw new SocialError(400, 'no-targets', 'pick at least one person');
+        const targets = cleanTargets(body.to, user.id, userById, cfg);
         if (!targets.length) throw new SocialError(400, 'no-targets', 'pick at least one person');
+        if (JSON.stringify(workout).length > 120000) throw new SocialError(400, 'workout-too-big', 'that workout is too big');
         const created = store.mutate(d => {
           const ids = [];
           for (const to of targets) {

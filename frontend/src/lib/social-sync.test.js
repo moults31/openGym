@@ -104,6 +104,7 @@ describe('payloads and units', () => {
     expect(p.folder).toBeUndefined()
     expect(p.shared).toBeUndefined()
     expect(p.ex[0].weight).toBeCloseTo(61.235, 3)
+    expect(p.ex[0].inc).toBe(2.5) // 5 lb is the usual 2.5 kg step, not 2.268
     expect(p.customEx[0].n).toBe('Landmine press')
   })
 

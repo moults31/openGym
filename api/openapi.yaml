@@ -6219,10 +6219,10 @@ paths:
           application/json:
             schema:
               type: object
-              required: [id]
+              required: [id, to]
               properties:
                 id: { type: string }
-                to: { type: array, items: { type: string } }
+                to: { type: array, minItems: 1, items: { type: string } }
       responses:
         '200': { description: '`{ shared: n }`.', content: { application/json: { schema: { type: object, properties: { shared: { type: integer } } } } } }
         '404': { $ref: '#/components/responses/NotFound' }

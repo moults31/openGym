@@ -151,6 +151,10 @@ The OpenAPI tag is `social`; `scripts/build-api-docs.mjs` renders it under **Fam
 
 ## Limits and intentional omissions
 
+- Caps: 20 members per shared object, 50 shared routines, 10 shared schedules, 200 pending
+  shares, 30-day share expiry, 100 history entries (50 changes each). `SOCIAL_FEED_DAYS`
+  (default 90) is the only tunable.
+
 - Shared editing is **online-only**. Viewing and starting a shared routine, and the followed
   week, work offline from the mirror. A failed save stays local and is retried from the editor.
 - No linked "trained together" sessions, live group state, comments, reactions, push
@@ -168,4 +172,5 @@ The OpenAPI tag is `social`; `scripts/build-api-docs.mjs` renders it under **Fam
 Set `SOCIAL=on` in the host's environment (for the compose stack, the `.env` used by the API
 container) and redeploy. `SOCIAL_FEED_DAYS` (default 90) bounds how far back the feed looks.
 No other infrastructure changes are needed. Leave it unset on any instance whose accounts are
-not a trusted group.
+not a trusted group. The fork is AGPL-3.0-or-later: if you serve it to people over a network, keep
+the corresponding source available to them under the licence.

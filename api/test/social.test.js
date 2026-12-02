@@ -36,7 +36,7 @@ async function start(t, env = {}) {
   fs.writeFileSync(path.join(dataDir, 'db.json'), JSON.stringify({ users: USERS.map(u => ({ ...u, created: new Date().toISOString() })), creds: [], subs: [], invites: [] }));
   fs.writeFileSync(path.join(dataDir, 'state-u_anna.json'), JSON.stringify({
     unit: 'kg', _rev: 1, socialFeed: true,
-    workouts: [{ id: 'w1', name: 'Push A', d: today, start: Date.now() - 3600000, end: Date.now(), prs: ['bench'], note: 'secret note',
+    workouts: [{ id: 'w1', name: 'Push A', d: today, start: Date.now() - 3600000, end: Date.now(), prs: ['bench'], note: 'secret note', _by: { kind: 'trainer', id: 'u_trainer', name: 'Trainer' },
       entries: [{ id: 'bench', sets: [{ w: 60, r: 8, done: true }], note: 'elbow' }] }],
     bodyweight: [{ d: today, w: 70 }], measurements: [{ d: today, waist: 80 }], dayNotes: { [today]: { text: 'sore' } },
     routines: [], week: {},
@@ -128,6 +128,7 @@ test('workout share and feed privacy', async t => {
   assert.equal(item.user.name, 'Anna');
   assert.equal(item.sets, 1);
   assert.deepEqual(item.prs, ['bench']);
+  assert.equal(item.by, undefined); // a trainer credit is not a family byline
   const raw = JSON.stringify(feed);
   assert.equal(/secret note|elbow|bodyweight|measurements|sore/.test(raw), false);
 
@@ -145,6 +146,10 @@ test('workout share and feed privacy', async t => {
 
   // Chris cannot share Anna's workout.
   assert.equal((await h.call('u_chris', 'POST', '/api/social/workout/share', { id: 'w1', to: ['u_ben'] })).status, 404);
+  // A missing target list never broadcasts.
+  const noTargets = await h.call('u_anna', 'POST', '/api/social/workout/share', { id: 'w1' });
+  assert.equal(noTargets.status, 400);
+  assert.equal(noTargets.body.code, 'no-targets');
 
   // Switching the feed off takes that profile's workouts out of everyone's page.
   fs.writeFileSync(path.join(h.dataDir, 'state-u_anna.json'), JSON.stringify({ ...JSON.parse(fs.readFileSync(path.join(h.dataDir, 'state-u_anna.json'), 'utf8')), socialFeed: false }));

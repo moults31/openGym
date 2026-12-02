@@ -441,3 +441,13 @@ test('a stale shared-routine mirror cannot overwrite a newer one', () => {
   assert.equal(next.routines[0].name, 'New');
   assert.equal(next.routines[0].shared.rev, 3);
 });
+
+
+test("a member's unsaved shared mirror is not replaced by the canonical object yet", () => {
+  const cur = { ...stored(), routines: [{ id: 'sr_bbbbbbbbbbbbbbbb', name: 'Server', ex: [], shared: { id: 'sr_bbbbbbbbbbbbbbbb', rev: 3 }, _ts: NOW - 1000 }] };
+  const next = clone(cur);
+  next.routines[0] = { ...next.routines[0], name: 'Mine', shared: { id: 'sr_bbbbbbbbbbbbbbbb', rev: 1, dirty: true }, _ts: NOW + 1000 };
+  stampPut(cur, next, { overRead: false, stamped: true, now: NOW });
+  assert.equal(next.routines[0].name, 'Mine');
+  assert.equal(next.routines[0].shared.rev, 1);
+});

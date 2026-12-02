@@ -17,6 +17,57 @@ const isMap = v => !!v && typeof v === 'object' && !Array.isArray(v);
 const text = (v, n) => (typeof v === 'string' ? v.replace(/[\u0000-\u001f\u007f‪-‮⁦-⁩]/g, '').trim().slice(0, n) : '');
 const finite = (v, lo, hi) => Number.isFinite(+v) && +v >= lo && +v <= hi;
 const idOk = v => typeof v === 'string' && /^[A-Za-z0-9_.:-]{1,80}$/.test(v);
+const bool = v => v === true || v === false;
+const oneOf = (v, list) => (typeof v === 'string' && list.includes(v) ? v : null);
+const num = (v, lo, hi, places = 0) => (v != null && finite(v, lo, hi) ? Math.round(+v * 10 ** places) / 10 ** places : null);
+
+// The extra shape a set can carry: a warm-up phase, a drop or rest-pause set, and distance.
+// `isWarmupRow` reads phase/warmup, so dropping them would make a warm-up count as a work set
+// in the recipient's PR and volume maths.
+function cleanDrops(raw) {
+  if (!Array.isArray(raw)) return null;
+  const out = raw.slice(0, 20).map(d => {
+    if (!isMap(d)) return null;
+    const w = num(d.w, 0, 2000, 3), r = num(d.r, 0, 1000);
+    return w == null && r == null ? null : { ...(w != null ? { w } : {}), ...(r != null ? { r } : {}) };
+  }).filter(Boolean);
+  return out.length ? out : null;
+}
+function cleanClusters(raw) {
+  if (!Array.isArray(raw)) return null;
+  const out = raw.slice(0, 20).map(c => {
+    if (!isMap(c)) return null;
+    const r = num(c.r, 0, 1000), restSec = num(c.restSec, 0, 3600);
+    return r == null && restSec == null ? null : { ...(r != null ? { r } : {}), ...(restSec != null ? { restSec } : {}) };
+  }).filter(Boolean);
+  return out.length ? out : null;
+}
+function cleanSetExtras(raw, out) {
+  if (raw.phase === 'warmup' || raw.phase === 'work') out.phase = raw.phase;
+  if (bool(raw.warmup)) out.warmup = raw.warmup;
+  if (raw.type === 'dropset' || raw.type === 'restpause') out.type = raw.type;
+  const drops = cleanDrops(raw.drops); if (drops) out.drops = drops;
+  const clusters = cleanClusters(raw.clusters); if (clusters) out.clusters = clusters;
+  if (raw.m != null) { const m = num(raw.m, 0, 100000, 1); if (m != null) out.m = m; }
+  if (raw.km != null) { const km = num(raw.km, 0, 1000, 2); if (km != null) out.km = km; }
+  if (raw.incline != null) { const v = num(raw.incline, -100, 100, 1); if (v != null) out.incline = v; }
+  if (raw.level != null) { const v = num(raw.level, 0, 100, 1); if (v != null) out.level = v; }
+  return out;
+}
+
+/** A workout target reduced to the fields the history and the share sheet need. No arbitrary keys
+ *  from the sender ride through. */
+function cleanTarget(raw) {
+  if (!isMap(raw)) return null;
+  const out = {};
+  const mode = oneOf(raw.mode, ['reps', 'time', 'cardio', 'distance']); if (mode) out.mode = mode;
+  for (const [k, lo, hi, p] of [['sets', 1, 20, 0], ['reps', 0, 100, 0], ['repsMin', 0, 100, 0], ['repsMax', 0, 100, 0], ['sec', 0, 3600, 0], ['min', 0, 1440, 1], ['speed', 0, 100, 2], ['m', 0, 100000, 1], ['weight', 0, 2000, 3], ['inc', 0, 100, 3], ['warmupSets', 0, 10, 0], ['topW', 0, 2000, 3]]) {
+    const v = num(raw[k], lo, hi, p); if (v != null) out[k] = v;
+  }
+  for (const k of ['bodyweight', 'assisted', 'perSide', 'side']) if (bool(raw[k])) out[k] = raw[k];
+  for (const k of ['dbLoad', 'loadKind', 'prog']) if (typeof raw[k] === 'string' && raw[k].length <= 30) out[k] = raw[k];
+  return Object.keys(out).length ? out : null;
+}
 export const socialIdOk = v => typeof v === 'string' && /^(sr|sc|sw)_[a-z2-7]{16}$/.test(v);
 
 /** A routine payload as the server keeps it: kg weights, no personal fields, no media, no notes
@@ -98,21 +149,6 @@ export function cleanMembers(raw, creatorId, userById, cfg) {
   return ids;
 }
 
-const PRIVATE_KEY = /note|media|photo|video|img|image|gif|sound|audio|avatar|journal/i;
-/** Rebuilds plain data without notes and media. Used for a shared workout's target and set
- *  sides; the top-level share has its own whitelist below. */
-function stripPrivate(v, depth = 0) {
-  if (depth > 8) return null;
-  if (Array.isArray(v)) return v.map(x => stripPrivate(x, depth + 1)).filter(x => x != null);
-  if (!isMap(v)) return v;
-  const out = {};
-  for (const [k, x] of Object.entries(v)) {
-    if (PRIVATE_KEY.test(k)) continue;
-    out[k] = stripPrivate(x, depth + 1);
-  }
-  return out;
-}
-
 function cleanSide(raw) {
   if (!isMap(raw)) return null;
   const out = {};
@@ -121,7 +157,7 @@ function cleanSide(raw) {
   if (raw.sec != null && finite(raw.sec, 0, 3600)) out.sec = Math.round(+raw.sec);
   if (raw.done != null) out.done = !!raw.done;
   if (raw.rir != null && finite(raw.rir, 0, 10)) out.rir = Math.round(+raw.rir * 10) / 10;
-  return Object.keys(out).length ? out : null;
+  return cleanSetExtras(raw, out);
 }
 
 function cleanSet(raw) {
@@ -138,7 +174,7 @@ function cleanSet(raw) {
     const L = cleanSide(raw.sides.L); const R = cleanSide(raw.sides.R);
     if (L || R) out.sides = { ...(L ? { L } : {}), ...(R ? { R } : {}) };
   }
-  return Object.keys(out).length ? out : null;
+  return cleanSetExtras(raw, out);
 }
 
 /** A finished workout as it travels to somebody else's history. Weights stay in the sender's
@@ -149,7 +185,8 @@ export function cleanSharedWorkout(w, senderUnit) {
     if (!isMap(e) || !idOk(e.id)) throw bad('bad-workout', 'every exercise needs an id');
     const sets = (Array.isArray(e.sets) ? e.sets : []).slice(0, 50).map(cleanSet).filter(Boolean);
     if (!sets.length) return null;
-    return { id: e.id, ...(isMap(e.target) ? { target: stripPrivate(e.target) } : {}), sets };
+    const target = cleanTarget(e.target);
+    return { id: e.id, ...(target ? { target } : {}), sets };
   }).filter(Boolean);
   if (!entries.length) throw bad('empty-workout', 'that workout has nothing to share');
   const start = finite(w.start, 1, 9e15) ? Math.floor(+w.start) : Date.parse(w.d + 'T12:00:00Z');
@@ -173,6 +210,7 @@ export function customForWorkout(S, workout) {
   const refs = new Set((workout.entries || []).map(e => String(e.id)));
   const out = [];
   for (const c of Array.isArray(S?.customEx) ? S.customEx : []) {
+    if (out.length >= 50) break;
     if (!c || !refs.has(String(c.id)) || !idOk(c.id)) continue;
     const copy = customCopy(c);
     delete copy._ts; delete copy._f; delete copy._u; delete copy._by; delete copy.origin; delete copy.shared;
