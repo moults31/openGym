@@ -60,6 +60,9 @@ import { createBudgets, createCodeGuard } from './budgets.js';
 import { libraryConfig, publicLibraryConfig } from './library/config.js';
 import { createLibraryStore } from './library/store.js';
 import { libraryRoutes } from './library/routes.js';
+import { socialConfig, publicSocialConfig } from './social/config.js';
+import { createSocialStore } from './social/store.js';
+import { socialRoutes } from './social/routes.js';
 import { currentConsent } from './consent.js';
 import { oidcConfig } from './oidc/config.js';
 import { createProvider } from './oidc/provider.js';
@@ -103,6 +106,10 @@ const PASSWORD_LOGIN = /^(1|true|yes|on)$/i.test(process.env.PASSWORD_LOGIN || '
 // Trainers, gym leads and studios (docs/TRAINERS.md). Off by default: with it off every
 // /api/sharing, /api/trainer and /api/admin/gyms route answers 404 and the app shows nothing.
 const TRAINERS = /^(1|true|yes|on)$/i.test(process.env.TRAINERS || '');
+// The fork's trusted-instance social mode (docs/SOCIAL.md): SOCIAL=on. Everyone with an account
+// is a peer; off by default so an upstream-shaped instance has no trace of it.
+const SOCIAL_CFG = socialConfig(process.env);
+const SOCIAL = SOCIAL_CFG.on;
 // How a gym lead gets to see a member: 'row' (own consent row, default), 'mirror' or 'none'
 // (api/trainers/scopes.js LEAD_MODES).
 const TRAINERS_LEAD_ACCESS = process.env.TRAINERS_LEAD_ACCESS || 'row';
@@ -217,6 +224,9 @@ const isOwner = user => !!user && isAdmin(user) && user.id === ownerId();
 // check every trainer, gym and library route asks (permissions.js).
 const org = createOrgStore({ file: path.join(DATA, 'org.json'), leadMode: TRAINERS_LEAD_ACCESS });
 const shareLog = createShareLog({ dir: path.join(DATA, 'share'), keepDays: Math.max(0, +(process.env.SHARE_LOG_DAYS || 365) || 0) });
+// The shared routines, schedules and pending workout shares (docs/SOCIAL.md). One document,
+// outside the profile states, written atomically like org.json.
+const social = createSocialStore({ file: path.join(DATA, 'social', 'state.json'), cfg: SOCIAL_CFG });
 const perms = createPermissions({
   org, userById: id => db.users.find(u => u.id === id) || null, isAdmin, isOwner,
   flags: () => ({ trainers: TRAINERS, adminDataView: ADMIN_DATA_VIEW, sharing: LIBRARY.on })
@@ -1590,6 +1600,8 @@ function removeAccount(u) {
   // The training history and any Coach credential of theirs, both outside db.json.
   try { fs.unlinkSync(stateFile(u.id)); } catch { /* already gone */ }
   try { fs.unlinkSync(watchFile(u.id)); } catch { /* never had a watch */ }
+  // Shared routines and schedules they were in, and pending shares to/from them.
+  try { social.removeUser(u.id); } catch (e) { console.error('social: could not remove', u.id, e.message); }
   try { coachConfig.clearProfileAuth(u.id); } catch { /* nothing stored */ }
   // The Coach's own record of them: plans waiting for a yes, the job history, the cohort switch.
   try { coachJobs.removeUser(u.id); } catch (e) { console.error('coach: could not remove the record of', u.id, e.message); }
@@ -2366,6 +2378,11 @@ const trainerRolesOf = uid => {
   const r = org.rolesOf(uid);
   return { trainer: r.freeTrainer || r.staff.some(x => x.role === 'trainer' && org.activeGym(x.gymId)), lead: r.staff.some(x => x.role === 'lead' && org.activeGym(x.gymId)) };
 };
+const socialApi = socialRoutes({
+  json, readBody, readSession, userById: id => db.users.find(u => u.id === id) || null,
+  users: () => db.users, budgets, audit, store: social, cfg: SOCIAL_CFG,
+  readState: uid => readStateCached(uid)
+});
 const trainerApi = trainerRoutes({
   json, readBody, readSession, requireAdmin, isAdmin, audit, origin: ORIGIN,
   userById: id => db.users.find(u => u.id === id) || null,
@@ -2596,7 +2613,9 @@ const routes = {
       // Trainers and studios (docs/TRAINERS.md): only to a session and only when on, so the app
       // shows no trace of the feature anywhere else.
       // `roles` decides whether the app shows the trainer dashboard; every route checks again anyway.
-      ...(TRAINERS && readSession(req) ? { trainers: { on: true, leadAccess: org.leadMode, roles: trainerRolesOf(readSession(req).id) } } : {})
+      ...(TRAINERS && readSession(req) ? { trainers: { on: true, leadAccess: org.leadMode, roles: trainerRolesOf(readSession(req).id) } } : {}),
+      // The fork's family/social mode: only to a session and only with SOCIAL=on.
+      ...(SOCIAL && readSession(req) ? { social: publicSocialConfig(SOCIAL_CFG) } : {})
     });
   },
 
@@ -3624,6 +3643,10 @@ const routes = {
   /* ---------- the community library ---------- */
   // library/routes.js and library/moderation.js; with LIBRARY off they answer 404 'sharing-off'.
   ...library.routes,
+
+  /* ---------- the fork's family/social mode ---------- */
+  // social/routes.js; with SOCIAL off there are no routes at all.
+  ...(SOCIAL ? socialApi.routes : {}),
 
   /* ---------- photos & videos ---------- */
   // Absent, not refusing, when MEDIA_UPLOADS=0: a 404 is what a server from before the feature

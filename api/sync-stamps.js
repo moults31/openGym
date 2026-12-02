@@ -45,6 +45,22 @@ const list = v => (Array.isArray(v) ? v : []);
 const same = (x, y) => JSON.stringify(x) === JSON.stringify(y);
 const clone = v => (v === undefined ? v : JSON.parse(JSON.stringify(v)));
 
+// A shared routine mirror is owned by the server's canonical object (docs/SOCIAL.md). A device
+// that pushes a stale mirror before it polls the social state must not take a newer one with it:
+// the higher `shared.rev` wins whole, whatever the stamps say. Local routines are unaffected.
+const keepNewerShared = (cur, next) => {
+  if (!Array.isArray(cur?.routines) || !Array.isArray(next?.routines)) return;
+  const old = new Map(cur.routines.filter(x => isMap(x) && x.id != null).map(x => [String(x.id), x]));
+  for (let i = 0; i < next.routines.length; i++) {
+    const x = next.routines[i];
+    if (!isMap(x) || x.id == null || !isMap(x.shared) || typeof x.shared.id !== 'string') continue;
+    const o = old.get(String(x.id));
+    if (!o || !isMap(o.shared) || o.shared.id !== x.shared.id) continue;
+    const a = Number(o.shared.rev) || 0, b = Number(x.shared.rev) || 0;
+    if (a > b) next.routines[i] = clone(o);
+  }
+};
+
 const workoutKey = w => (w?.id != null ? w.id : `${w?.d}|${w?.start}`);
 const workoutTime = w => Number(w?._ts) || Number(w?.end) || Number(w?.start) || 0;
 export const DEL_LISTS = {
@@ -599,6 +615,7 @@ export function stampPut(cur, next, { overRead = false, stamped = false, now = D
   delete next._unstamped;
   delete next._prior;
   if (cur && !reset) {
+    keepNewerShared(cur, next);
     const d = mergeDeletions(cur.deleted, next.deleted);
     if (d) next.deleted = d; else delete next.deleted;
     const e = mergeEdits(cur.edited, next.edited);
