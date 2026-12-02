@@ -96,6 +96,8 @@ SSH key and the deploy script in `deploy/unraid/`.
   is exactly `false`.
 - Do **not** change `ORIGIN`, `RP_ID`, the public hostname, or its tunnel/serve
   configuration. Passkeys and existing sessions depend on them.
+- `SOCIAL=on` is the fork's trusted-instance family mode (docs/SOCIAL.md). It is app code and
+  lives on `feature/social-*`, never as a deployment-only commit on `custom`.
 
 See `docs/CUSTOM.md`, `docs/UPSTREAM.md`, `docs/INVENTORY.md` and `deploy/unraid/README.md`.
 

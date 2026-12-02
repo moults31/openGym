@@ -30,6 +30,7 @@ Upstream base: **v1.4.5**.
 | Custom-change and sync logs | `docs/CUSTOM.md`, `docs/UPSTREAM.md` | Audit trail for the fork. |
 | Inventory of the live host | `docs/INVENTORY.md` | Record what actually runs, including divergence from the original plan. |
 | Tailscale sidecar for production | `deploy/unraid/docker-compose.tailscale.yml` | Preserve the node, IP and Serve config across the move to compose. |
+| Family/social mode (`SOCIAL=on`) | `api/social/`, `frontend/src/lib/social-*`, `frontend/src/store/useSocial.js`, `frontend/src/views/Family.jsx`, `frontend/src/components/SocialSheets.jsx`, `frontend/src/components/FamilyCard.jsx`, `frontend/src/components/FamilyScheduleCard.jsx`, `docs/SOCIAL.md` | A private, trusted-instance social layer: people, family feed, co-edited shared routines with a history, workout copies and live-followed weekly schedules. App code, kept modular and behind `SOCIAL`. |
 
 ## Repository settings (configured 2026-12-02)
 
@@ -57,10 +58,10 @@ exclusion when upstream fixes it. No application code is changed.
 
 ## Deliberately not changed
 
-- Application code, dependencies, database schema, API surface.
+- Upstream application code outside the family/social module, dependencies, database schema, and the rest of the API surface.
 - `ORIGIN`, `RP_ID`, passkey configuration, public URL.
 - The upstream trainers feature (stays off unless a later decision turns it on).
-- Social features (deferred until fork, sync, staging and deploy are stable).
+- The upstream Community library's behaviour (untouched; `LIBRARY` stays off unless asked for).
 
 ## Resolved divergence from the original migration plan
 
