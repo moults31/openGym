@@ -3734,6 +3734,13 @@ function WorkoutDetail({ w, close }) {
     printWorkout(st, rec, { owner: useStore.getState().user?.name || '' })
   }
   const shareAsImage = () => shareWorkoutSheet(st.workouts.find(x => sameWorkout(x, w)) || w)
+  // The fork's family mode (docs/SOCIAL.md): a copy into the history of the people picked. The
+  // sheet is imported when used, so the sheet module does not import this one back at load.
+  const shareWithFamily = () => {
+    flushNote()
+    const rec = st.workouts.find(x => sameWorkout(x, w)) || w
+    import('./components/SocialSheets.jsx').then(m => ui().openSheet(close => <m.ShareWorkoutSheet workout={rec} close={close} />))
+  }
   // A combined session's entries carry a `rid`; group them into per-routine sections in merge
   // order, with each section's supersets paired inside it (sessionSections, which "Copy as text"
   // reads the workout through too). A legacy single-routine workout (one routineIds, or no rid
@@ -3782,6 +3789,7 @@ function WorkoutDetail({ w, close }) {
         ] },
         { title: t('Share'), items: [
           { icon: 'person', label: t('Share with a friend'), sub: t('As a routine they can do too'), onClick: shareWithFriend },
+          useStore.getState().config?.social?.on && { icon: 'globe', label: t('Share with family'), sub: t('A copy they can add to their history'), onClick: shareWithFamily },
           // The share card is part of Motivation (Settings → Modules).
           isOn(st, 'motivation') && { icon: 'share', label: t('Share as image'), onClick: shareAsImage },
           { icon: 'copy', label: t('Copy as text'), onClick: copyAsText },
@@ -3799,6 +3807,7 @@ function WorkoutDetail({ w, close }) {
   return <>
     <h3>{w.name}</h3>
     <div className="muted small" style={{ marginBottom: 12 }}>{[fmtDate(w.d, true), ...durPart(w.end - w.start), fmtVol(sessionVolume(w, st), st.unit), ...(w.bw ? [fmtWeight(w.bw, st.unit)] : [])].join(' · ')}</div>
+    {w._by?.kind === 'social' && w._by.name && <div className="small dim" style={{ marginTop: -6, marginBottom: 10 }}>{t('Shared by {0}. The weights and reps are yours to edit.', w._by.name)}</div>}
     {/* Ended by itself (lib/forgotten-workout.js): said so, with Reopen for 24 hours. */}
     <AutoEndedNote w={w} close={close} />
     {/* Circuits, AMRAPs, EMOMs and intervals: the score and the round times (lib/circuit.js). */}
@@ -4711,6 +4720,10 @@ function FinishSummary({ w, prs, e1prs = [], additions = [], close }) {
       {/* The workout as a picture for a Story or a chat (components/ShareCard.jsx), the same
           card History's Share as image makes. */}
       {isOn(st, 'motivation') && <Button variant="tinted" icon="share" data-fin-share onClick={() => shareWorkoutSheet(S().workouts.find(x => x.id === w.id) || w)}>{t('Share')}</Button>}
+      {useStore.getState().config?.social?.on && <Button variant="tinted" icon="globe" onClick={() => {
+        const rec = S().workouts.find(x => x.id === w.id) || w
+        import('./components/SocialSheets.jsx').then(m => ui().openSheet(c => <m.ShareWorkoutSheet workout={rec} close={c} />))
+      }}>{t('Share with family')}</Button>}
     </div>
     <div style={{ height: 14 }} />
     <h4 className="sec" style={{ textAlign: 'start' }}>{t('What you just trained')}</h4>

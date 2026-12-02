@@ -3,6 +3,7 @@ import { useNavigate, useParams } from 'react-router-dom'
 import { useEffect, useRef, useState } from 'react'
 import { useStore } from '../store/useStore.js'
 import { useUI } from '../store/useUI.js'
+import { useSocial } from '../store/useSocial.js'
 import { exOr } from '../lib/exercises.js'
 import { activeProfile, exAvailable } from '../lib/equipment.js'
 import { uid, exerciseNameText } from '../lib/format.js'
@@ -24,6 +25,9 @@ import { RoutineFolderRow } from '../components/RoutineFolder.jsx'
 import { workoutControls } from '../lib/workout-controls.js'
 import { copyRoutine, deleteRoutine, replaceSlotExercise } from '../lib/routines.js'
 import { markEntryUndone } from '../lib/sync-merge.js'
+import { payloadForRoutine, localizeSharedRoutine } from '../lib/social-sync.js'
+import { saveRoutine, leaveRoutine } from '../lib/social-api.js'
+import { SharedTag, RoutineMembersSheet, SocialHistorySheet, ShareRoutineSheet, routineLifecycle } from '../components/SocialSheets.jsx'
 import { speedUnitOf } from '../lib/speed.js'
 import { POLICIES_FOR, POLICY_NAME, POLICY_DESC, profileRule } from '../lib/progression.js'
 import BodyMap from '../components/BodyMap.jsx'
@@ -373,12 +377,107 @@ export default function RoutineEdit() {
   const S = useStore(s => s.S)
   const update = useStore(s => s.update)
   const toast = useUI(s => s.toast)
+  const openSheet = useUI(s => s.openSheet)
+  const me = useStore(s => s.user)
+  const socialOnNow = useStore(s => !!(s.config && s.config.social && s.config.social.on))
+  const socialRoutine = useSocial(s => s.routines.find(x => x.id === id))
   const r = S.routines.find(x => x.id === id)
+  const shared = socialOnNow && !!r?.shared
+  const [saveState, setSaveState] = useState('')
+  const baseline = useRef(null)
+  const pending = useRef(false)
+  const saveRef = useRef(async () => {})
+  const saveTm = useRef(null)
   useEffect(() => { if (!r) nav('/plan') }, [!!r])
   // Editing here has no explicit "save" — every field change persists immediately. A single
   // auto-backup on the way out (not per keystroke) covers the whole editing session, deletion
   // included: this still unmounts after the delete button navigates away.
   useEffect(() => () => useStore.getState().autoBackupNow(), [])
+  // A shared routine is edited here as usual (the app saves every field at once), but the save
+  // goes to the canonical server object on a short debounce instead of only into this profile.
+  // `shared.dirty` means the last send did not land; `shared.conflict` means someone else saved
+  // first. The mirror is then left alone by the social poll until the bar below is resolved.
+  useEffect(() => {
+    if (!shared) return
+    const json = JSON.stringify(payloadForRoutine(r, S))
+    if (baseline.current == null) baseline.current = r.shared.dirty && !r.shared.failed ? '' : json
+    if (r.shared.conflict) { setSaveState('conflict'); return }
+    if (r.shared.failed) { setSaveState('dirty'); return }
+    if (json === baseline.current) { pending.current = false; return }
+    // Mark the mirror before the debounce lands: a social poll that sees another member's newer
+    // revision must not replace these edits while they are still waiting to be sent.
+    if (!r.shared.dirty) useStore.getState().update(s => {
+      const x = s.routines.find(z => z.id === id)
+      if (x) x.shared = { ...x.shared, dirty: true }
+    })
+    pending.current = true
+    setSaveState('saving')
+    clearTimeout(saveTm.current)
+    saveTm.current = setTimeout(() => { saveRef.current() }, 700)
+    return () => clearTimeout(saveTm.current)
+  }, [r, S.unit, shared]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => () => {
+    clearTimeout(saveTm.current)
+    if (pending.current) saveRef.current()
+  }, [])
+  saveRef.current = async () => {
+    if (!shared) return
+    const cur = useStore.getState().S.routines.find(x => x.id === id)
+    if (!cur?.shared || cur.shared.conflict) return
+    const payload = payloadForRoutine(cur, useStore.getState().S)
+    const json = JSON.stringify(payload)
+    if (json === baseline.current) { pending.current = false; return }
+    setSaveState('saving')
+    try {
+      const { routine: remote } = await saveRoutine({ id, rev: cur.shared.rev, payload })
+      useStore.getState().update(s => {
+        const x = s.routines.find(z => z.id === id)
+        if (x) x.shared = { ...x.shared, rev: remote.rev, dirty: false, failed: false, conflict: false }
+      })
+      baseline.current = json
+      pending.current = false
+      setSaveState('')
+    } catch (e) {
+      if (e?.status === 409) {
+        useStore.getState().update(s => {
+          const x = s.routines.find(z => z.id === id)
+          if (x) x.shared = { ...x.shared, conflict: true, dirty: false, failed: false }
+        })
+        setSaveState('conflict')
+      } else {
+        useStore.getState().update(s => {
+          const x = s.routines.find(z => z.id === id)
+          if (x) x.shared = { ...x.shared, dirty: true, failed: true }
+        })
+        setSaveState('dirty')
+      }
+      pending.current = false
+    }
+  }
+  const reloadShared = async () => {
+    baseline.current = null
+    useStore.getState().update(s => {
+      const x = s.routines.find(z => z.id === id)
+      if (x) x.shared = { ...x.shared, conflict: false, dirty: false, failed: false }
+    })
+    await useSocial.getState().refresh(true)
+    const now = useStore.getState().S.routines.find(z => z.id === id)
+    baseline.current = now ? JSON.stringify(payloadForRoutine(now, useStore.getState().S)) : null
+    setSaveState('')
+  }
+  const saveAsCopy = async () => {
+    let copy = null
+    useStore.getState().update(s => {
+      const x = s.routines.find(z => z.id === id)
+      if (x) copy = localizeSharedRoutine(s, x)
+    })
+    if (!copy) return
+    // Keeping the edits as one's own means stepping out of the shared object; otherwise the
+    // next poll would put the shared mirror back beside the copy.
+    try { await leaveRoutine(id); await useSocial.getState().refresh(true) }
+    catch { toast(t('Your copy is saved. The shared routine could not be left yet.')) }
+    nav('/plan/r/' + copy.id, { replace: true })
+  }
   const edit = fn => update(s => { fn(s.routines.find(x => x.id === id).ex) })
   const reorder = useRoutineReorder(r, r?.ex || [], (sourceIndex, targetSlot) => {
     edit(exercises => { reorderRoutineUnit(exercises, sourceIndex, targetSlot) })
@@ -511,6 +610,31 @@ export default function RoutineEdit() {
         <Icon name={isFavRoutine(r) ? 'starFill' : 'star'} /></button>
       <button className="iconbtn" aria-label={t('Pick an icon')} onClick={() => glyphPicker(r.emoji, g => update(s => { s.routines.find(x => x.id === id).emoji = g }))}><Icon name={glyphOf(r.emoji)} /></button>
     </div>
+
+    {shared && <div className="card" style={{ marginBottom: 12 }}>
+      <div className="row between" style={{ gap: 8 }}>
+        <div className="row" style={{ gap: 6, minWidth: 0 }}>
+          <SharedTag name />
+          <span className="small dim" style={{ overflowWrap: 'anywhere' }}>{socialRoutine ? (socialRoutine.members || []).map(p => p.name).join(', ') : t('Shared with the family')}</span>
+        </div>
+        <div className="row" style={{ gap: 6 }}>
+          {socialRoutine && <Button size="sm" onClick={() => openSheet(close => <SocialHistorySheet kind="routine" id={id} name={r.name} close={close} />)}>{t('History')}</Button>}
+          {socialRoutine && socialRoutine.createdBy?.id === me?.id && <Button size="sm" onClick={() => openSheet(close => <RoutineMembersSheet routine={socialRoutine} close={close} />)}>{t('People')}</Button>}
+        </div>
+      </div>
+      {saveState === 'saving' && <div className="small dim" style={{ marginTop: 6 }}>{t('Saving the shared routine…')}</div>}
+      {saveState === 'dirty' && <div className="row between" style={{ gap: 8, marginTop: 6 }}>
+        <span className="small">{t('Changes are not saved yet. They stay on this device until they land.')}</span>
+        <Button size="sm" onClick={() => { useStore.getState().update(s => { const x = s.routines.find(z => z.id === id); if (x) x.shared = { ...x.shared, failed: false } }); pending.current = true; saveRef.current() }}>{t('Retry')}</Button>
+      </div>}
+      {saveState === 'conflict' && <div style={{ marginTop: 6 }}>
+        <div className="small">{t('Someone changed this while you were editing. Reload their version, or keep your edits as your own copy.')}</div>
+        <div className="row" style={{ gap: 6, marginTop: 6, flexWrap: 'wrap' }}>
+          <Button size="sm" variant="tinted" onClick={reloadShared}>{t('Reload latest')}</Button>
+          <Button size="sm" onClick={saveAsCopy}>{t('Save as my copy')}</Button>
+        </div>
+      </div>}
+    </div>}
 
     <div className="sect-b" style={{ marginBottom: 16 }}>
       <SelectRow icon="chartLine" title={t('Progression')} sheetTitle={t('Progression')}
@@ -645,19 +769,27 @@ export default function RoutineEdit() {
         update(s => { s.routines.push(copy) })
         nav('/plan/r/' + copy.id)
       }}><Icon name="copy" className="re-act-i" /><span className="lrow-m"><span className="lrow-t">{t('Copy routine')}</span></span></button>
+      {socialOnNow && !shared && <button type="button" className="lrow tap" disabled={!r.ex.length}
+        onClick={() => openSheet(close => <ShareRoutineSheet routine={r} close={close} onShared={nid => nav('/plan/r/' + nid, { replace: true })} />)}>
+        <Icon name="globe" className="re-act-i" /><span className="lrow-m"><span className="lrow-t">{t('Share with family')}</span>
+          <span className="lrow-s">{t('Everyone you pick can see and edit it, with a change history.')}</span></span></button>}
       {/* A link a friend taps to add this routine to their own openGym (components/RoutineShare.jsx). */}
       <button type="button" className="lrow tap" disabled={!r.ex.length} onClick={() => shareRoutineSheet(r)}><Icon name="share" className="re-act-i" /><span className="lrow-m"><span className="lrow-t">{t('Share with a friend')}</span></span></button>
       <button type="button" className="lrow tap" disabled={!r.ex.length} onClick={printRoutine}><Icon name="download" className="re-act-i" /><span className="lrow-m"><span className="lrow-t">{t('Print / Save as PDF')}</span></span></button>
     </div>
     <div className="sect-b re-acts re-danger">
-      <button type="button" className="lrow tap danger" onClick={() => confirmSheet({
-        title: t('Delete routine?'), message: t('“{0}” and its exercises will be removed.', r.name), confirmText: t('Delete'), danger: true,
-        onConfirm: () => {
-          update(s => { deleteRoutine(s, id) })
-          nav('/plan')
-        }
-      })}><Icon name="trash" className="re-act-i" /><span className="lrow-m"><span className="lrow-t">{t('Delete routine')}</span>
-        <span className="lrow-s">{t('“{0}” and its exercises will be removed.', r.name)}</span></span></button>
+      {shared
+        ? <button type="button" className="lrow tap danger" disabled={!socialRoutine} onClick={() => routineLifecycle(socialRoutine, () => nav('/plan'))}>
+          <Icon name="trash" className="re-act-i" /><span className="lrow-m"><span className="lrow-t">{socialRoutine?.createdBy?.id === me?.id ? t('Archive shared routine') : t('Leave shared routine')}</span>
+            <span className="lrow-s">{t('Everyone keeps their own copy and their plan keeps working.')}</span></span></button>
+        : <button type="button" className="lrow tap danger" onClick={() => confirmSheet({
+          title: t('Delete routine?'), message: t('“{0}” and its exercises will be removed.', r.name), confirmText: t('Delete'), danger: true,
+          onConfirm: () => {
+            update(s => { deleteRoutine(s, id) })
+            nav('/plan')
+          }
+        })}><Icon name="trash" className="re-act-i" /><span className="lrow-m"><span className="lrow-t">{t('Delete routine')}</span>
+          <span className="lrow-s">{t('“{0}” and its exercises will be removed.', r.name)}</span></span></button>}
     </div>
   </div>
 }
