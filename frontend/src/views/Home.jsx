@@ -249,6 +249,11 @@ export default function Home() {
       <SeasonDeco spot="home-hero" />
     </div>
 
+    {/* The family/social mode (docs/SOCIAL.md), only when the server has SOCIAL=on. Second card,
+        right under today's plan: it is an instance-level surface, not a personal Home card, but
+        at the bottom it was too easy to miss. */}
+    {socialOn && <FamilyCard />}
+
     {/* Christmas (lib/seasonal.js): the advent calendar's card, 1 to 24 December, from the theme's chunk. */}
     <SeasonDeco spot="home-advent" />
 
@@ -342,9 +347,6 @@ export default function Home() {
       // Motivation off: no streak card, but the weekly sets line it carried keeps a card of its own.
       : S.homeMuscleSets === true && <div className="card wsets-solo"><WeeklySetsHomeLine S={S} onOpen={() => nav('/stats?section=lifts')} /></div> },
     ]} />
-    {/* The family/social mode (docs/SOCIAL.md), only when the server has SOCIAL=on. It sits outside
-        the arrangeable cards: it is an instance-level surface, not a personal Home card. */}
-    {socialOn && <FamilyCard />}
     <CustomizeLink page="home" />
   </div>
 }

@@ -8,15 +8,14 @@ import { useSocial } from '../store/useSocial.js'
 import { useUI } from '../store/useUI.js'
 import { t, exerciseNameFor } from '../lib/i18n.js'
 import { exOr } from '../lib/exercises.js'
-import { fmtDate, isoOf, DAYS } from '../lib/format.js'
+import { fmtDate, isoOf } from '../lib/format.js'
 import { initialOf } from '../lib/avatar.js'
+import { openSharedPlans } from '../lib/plan-view.js'
 import { Switch, Button } from '../components/ui.jsx'
 import Icon from '../components/Icon.jsx'
-import { confirmSheet } from '../sheets.jsx'
-import { ShareInboxSheet, ScheduleSheet, SocialHistorySheet } from '../components/SocialSheets.jsx'
+import { ShareInboxSheet } from '../components/SocialSheets.jsx'
 
 const day = ms => fmtDate(isoOf(new Date(ms || 0)))
-const names = people => (people || []).map(p => p.name || t('a deleted profile')).join(', ')
 const exName = id => exerciseNameFor(exOr(id))
 const TINTS = ['var(--blue)', 'var(--purple)', 'var(--teal)', 'var(--orange)', 'var(--pink)', 'var(--indigo)', 'var(--green)']
 const tintOf = name => TINTS[[...String(name || '?')].reduce((n, c) => (n * 31 + c.codePointAt(0)) >>> 0, 7) % TINTS.length]
@@ -41,8 +40,10 @@ function FeedRow({ item, me }) {
   </div>
 }
 
+// The whole row is the button, so it needs no stretched .tap-main target (and must not have one:
+// a .tap-main cover outside a .tap-host row reaches the whole page and swallows other taps).
 function ShareRow({ share, onOpen }) {
-  return <button type="button" className="item tap-main" style={{ width: '100%', textAlign: 'start', alignItems: 'flex-start', gap: 10 }} onClick={onOpen}>
+  return <button type="button" className="item" style={{ width: '100%', textAlign: 'start', alignItems: 'flex-start', gap: 10 }} onClick={onOpen}>
     <Face name={share.from?.name} />
     <div className="grow" style={{ minWidth: 0 }}>
       <div className="tt">{share.workout?.name || t('Workout')}</div>
@@ -58,8 +59,6 @@ export default function Family() {
   const me = useStore(s => s.user)
   const S = useStore(s => s.S)
   const openSheet = useUI(s => s.openSheet)
-  const routines = useSocial(s => s.routines)
-  const schedules = useSocial(s => s.schedules)
   const shares = useSocial(s => s.shares)
   const people = useSocial(s => s.people)
   const feed = useSocial(s => s.feed)
@@ -67,8 +66,6 @@ export default function Family() {
   const error = useSocial(s => s.error)
   const loadFeed = useSocial(s => s.loadFeed)
   const loadPeople = useSocial(s => s.loadPeople)
-  const follow = useSocial(s => s.follow)
-  const unfollow = useSocial(s => s.unfollow)
   const setFeedVisible = useSocial(s => s.setFeedVisible)
 
   useEffect(() => {
@@ -78,22 +75,10 @@ export default function Family() {
     return () => clearInterval(t)
   }, [loadFeed, loadPeople])
 
-  const following = S.socialSchedule?.id || null
-  const followIt = s => {
-    if (following && following !== s.id) {
-      confirmSheet({
-        title: t('Follow “{0}”?', s.name || t('Family schedule')),
-        message: t('You already follow another shared schedule. Its shared days will be replaced; your own routines stay.'),
-        confirmText: t('Follow'),
-        onConfirm: () => follow(s),
-      })
-      return
-    }
-    follow(s)
-  }
-  const openHistory = (kind, id, name) => openSheet(close => <SocialHistorySheet kind={kind} id={id} name={name} close={close} />)
-  const openSchedule = s => openSheet(close => <ScheduleSheet schedule={s} close={close} />)
   const openShare = share => openSheet(close => <ShareInboxSheet share={share} close={close} />)
+  // The shared routines and schedules live on Plan, beside the personal ones (views/Plan.jsx).
+  // This is the one door left on Family, so the feed reader can still find them.
+  const openPlans = () => { openSharedPlans(); nav('/plan') }
 
   return <div className="narrow family-page">
     <div className="hdr">
@@ -135,46 +120,11 @@ export default function Family() {
       {feedNext && <div style={{ marginTop: 8 }}><Button size="sm" onClick={() => loadFeed({ before: feedNext, append: true })}>{t('Show more')}</Button></div>}
     </section>
 
-    <section className="card">
-      <div className="row between">
-        <h2 style={{ margin: 0 }}>{t('Shared plans')}</h2>
-        <Button size="sm" variant="tinted" icon="plus" onClick={() => openSchedule(null)}>{t('New schedule')}</Button>
-      </div>
-      <div className="small dim" style={{ margin: '2px 0 6px' }}>{t('Routines and weekly schedules everyone in the group can edit.')}</div>
-
-      {routines.length === 0 && schedules.length === 0 && <div className="empty small dim">{t('Nothing shared yet. Open a routine and tap Share with family.')}</div>}
-
-      {schedules.length > 0 && <div className="list" style={{ marginTop: 4 }}>
-        {schedules.map(s => {
-          const on = following === s.id
-          return <div key={s.id} className="item" style={{ alignItems: 'flex-start', gap: 10 }}>
-            <span className="lrow-i"><Icon name="calendar" /></span>
-            <div className="grow" style={{ minWidth: 0 }}>
-              <div className="tt">{s.name || t('Family schedule')}</div>
-              <div className="ss">{Object.entries(s.week || {}).sort(([a], [b]) => Number(a) - Number(b)).map(([d, ids]) => `${t(DAYS[Number(d)])}: ${(ids || []).map(id => routines.find(r => r.id === id)?.payload?.name || t('a routine')).join(' + ')}`).join(' · ') || t('No days set')}</div>
-              <div className="small dim">{names(s.members)}</div>
-              <div className="row" style={{ gap: 6, flexWrap: 'wrap', marginTop: 6 }}>
-                {on ? <Button size="sm" variant="secondary" onClick={() => unfollow()}>{t('Stop following')}</Button>
-                  : <Button size="sm" variant="primary" onClick={() => followIt(s)}>{t('Follow')}</Button>}
-                <Button size="sm" onClick={() => openSchedule(s)}>{t('Edit')}</Button>
-                <Button size="sm" onClick={() => openHistory('schedule', s.id, s.name)}>{t('History')}</Button>
-              </div>
-            </div>
-          </div>
-        })}
-      </div>}
-
-      {routines.length > 0 && <div className="list" style={{ marginTop: 4 }}>
-        {routines.map(r => <div key={r.id} className="item" style={{ gap: 10 }}>
-          <span className="lrow-i"><Icon name="dumbbell" /></span>
-          <button type="button" className="grow tap-main" style={{ textAlign: 'start', minWidth: 0 }} onClick={() => nav('/plan/r/' + r.id)}>
-            <div className="tt">{r.payload?.name || t('Routine')}</div>
-            <div className="ss">{t('{0} exercises', (r.payload?.ex || []).length)} · {names(r.members)}</div>
-          </button>
-          <button className="iconbtn" aria-label={t('History')} onClick={() => openHistory('routine', r.id, r.payload?.name)}><Icon name="history" /></button>
-        </div>)}
-      </div>}
-    </section>
+    {/* Shared routines and schedules live on Plan now, beside the personal ones. This is the
+        quiet door for anyone who comes to Family looking for them. */}
+    <div className="row" style={{ justifyContent: 'center', margin: '2px 0 14px' }}>
+      <Button size="sm" variant="ghost" trailingIcon="chevronRight" onClick={openPlans}>{t('Shared routines and schedules are in Plan')}</Button>
+    </div>
 
     <section className="card">
       <h2 style={{ margin: 0 }}>{t('Everyone here')}</h2>

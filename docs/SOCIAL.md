@@ -30,6 +30,11 @@ The switch is read at boot. With it unset (the default), every `/api/social/*` r
 - **Shared weekly schedules** — a named week of shared routines. Any member can edit it, and a
   follower's `S.week` updates when it changes. Their own routines and per-date overrides stay.
 
+Where it shows: the Family card is the second card on Home. **Plan → Schedule** has a
+**My week | Shared** switch for the schedules, and **Plan → Routines** lists shared routines in
+their own group above the personal ones. The Family screen itself is the feed, pending workout
+shares and the people; a quiet link there opens Plan's Shared side.
+
 ## Data and storage
 
 Server-side, one document outside the profile states:
@@ -74,8 +79,8 @@ unit and back. A mirror is never the source of truth: the server's `shared.rev` 
 
 ## Shared schedules
 
-A schedule is a named map of weekday (`0` Sunday … `6` Saturday) to shared routine ids. It is
-available in Plan and in Family.
+A schedule is a named map of weekday (`0` Sunday … `6` Saturday) to shared routine ids. It lives
+in **Plan → Schedule → Shared**, beside the personal week.
 
 - A member can **follow** a schedule. Following applies its shared entries to `S.week`, leaving
   personal entries on the same days in place. `S.socialSchedule` remembers exactly which entries
