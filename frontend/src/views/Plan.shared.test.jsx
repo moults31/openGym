@@ -58,10 +58,11 @@ describe('Plan: the shared side', () => {
 
     const before = mocks.nav.mock.calls.length
     await act(async () => { button('New schedule').click() })
-    await act(async () => { await new Promise(r => setTimeout(r, 0)) })
+    // The sheet module is imported on demand, so the sheet lands a few microtasks later; wait
+    // for it rather than assuming one tick is enough (cold CI is slower than a warm local run).
+    await vi.waitFor(() => expect(useUI.getState().sheets).toHaveLength(1))
 
     const sheets = useUI.getState().sheets
-    expect(sheets).toHaveLength(1)
     // The sheet, not a routine route: this is the bug that made New schedule open /plan/r/sr_… .
     expect(sheets[0].render(() => {}).type.name).toBe('ScheduleSheet')
     expect(mocks.nav).toHaveBeenCalledTimes(before)

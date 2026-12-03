@@ -40,6 +40,8 @@ function FeedRow({ item, me }) {
   </div>
 }
 
+// The whole row is the button, so it needs no stretched .tap-main target (and must not have one:
+// a .tap-main cover outside a .tap-host row reaches the whole page and swallows other taps).
 function ShareRow({ share, onOpen }) {
   return <button type="button" className="item" style={{ width: '100%', textAlign: 'start', alignItems: 'flex-start', gap: 10 }} onClick={onOpen}>
     <Face name={share.from?.name} />

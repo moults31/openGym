@@ -33,7 +33,7 @@ The switch is read at boot. With it unset (the default), every `/api/social/*` r
 Where it shows: the Family card is the second card on Home. **Plan → Schedule** has a
 **My week | Shared** switch for the schedules, and **Plan → Routines** lists shared routines in
 their own group above the personal ones. The Family screen itself is the feed, pending workout
-shares and the people.
+shares and the people; a quiet link there opens Plan's Shared side.
 
 ## Data and storage
 

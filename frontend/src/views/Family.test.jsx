@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
-// Family is a door, not a data layer: a mount check that the feed, the shared plans and the
-// pending shares render without reaching the real API.
+// Family is a door, not a data layer: a mount check that the feed, the pending shares and the
+// people render without reaching the real API, and that its one row opens the share sheet.
 import React, { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import { MemoryRouter } from 'react-router-dom'
@@ -8,6 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import Family from './Family.jsx'
 import { DEF, useStore } from '../store/useStore.js'
 import { useSocial } from '../store/useSocial.js'
+import { useUI } from '../store/useUI.js'
 
 vi.mock('../lib/social-api.js', () => ({
   socialOn: () => true,
@@ -23,11 +24,12 @@ vi.mock('../sheets.jsx', () => ({ confirmSheet: vi.fn() }))
 globalThis.IS_REACT_ACT_ENVIRONMENT = true
 let root, container
 
-beforeEach(() => { localStorage.clear() })
+beforeEach(() => { localStorage.clear(); useUI.setState({ sheets: [] }) })
 afterEach(() => {
   if (root) act(() => root.unmount())
   if (container) container.remove()
   root = null; container = null
+  useUI.setState({ sheets: [] })
   useSocial.setState({ on: false, rev: 0, routines: [], schedules: [], shares: [], people: [], feed: [], feedNext: null, loaded: false, error: null })
 })
 
@@ -54,8 +56,14 @@ describe('Family screen', () => {
     expect(container.textContent).toContain('Shared routines and schedules are in Plan')
     // The shared plans card moved to Plan; Family is the feed, the shares and the people.
     expect(container.textContent).not.toContain('New schedule')
-    // No .tap-main without a .tap-host row: its overlay escaped to the whole page and swallowed
-    // other buttons (the bug that made New schedule open a routine).
-    expect([...container.querySelectorAll('.tap-main')].every(el => el.closest('.tap-host'))).toBe(true)
+    // The row that used to lay a .tap-main cover over the page is a plain full-row button now.
+    expect(container.querySelectorAll('.tap-main')).toHaveLength(0)
+
+    const shareRow = [...container.querySelectorAll('button.item')].find(b => b.textContent.includes('shared a workout'))
+    expect(shareRow).toBeTruthy()
+    await act(async () => { shareRow.dispatchEvent(new window.MouseEvent('click', { bubbles: true })) })
+    const sheets = useUI.getState().sheets
+    expect(sheets).toHaveLength(1)
+    expect(sheets[0].render(() => {}).type.name).toBe('ShareInboxSheet')
   })
 })
