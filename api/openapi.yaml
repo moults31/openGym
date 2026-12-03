@@ -216,6 +216,13 @@ tags:
       server runs with `INTEGRATIONS` (e.g. `INTEGRATIONS=webhook`); then a profile can add
       its own connections. Secrets are sealed at rest and shown once. See docs/INTEGRATIONS.md.
 
+  - name: social
+    description: >-
+      The fork's family/social mode (`SOCIAL=on`, off by default, docs/SOCIAL.md). Every active
+      account is a peer: shared routines and schedules are edited by their members, workout
+      shares are copies, and the family feed carries workout summaries and PRs only. Meant for a
+      private, trusted instance.
+
 security:
   - cookieAuth: []
   - bearerAuth: []
@@ -6023,6 +6030,260 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
 
+  /api/social/state:
+    get:
+      tags: [social]
+      operationId: socialState
+      summary: Shared routines, schedules and pending workout shares for this session
+      description: |
+        `?since=<rev>` answers `{ rev, unchanged: true }` when nothing moved. Routine payloads
+        are in kilograms; the app converts them to the profile's unit. Pending shares are this
+        session's alone.
+      parameters:
+        - { name: since, in: query, schema: { type: integer } }
+      responses:
+        '200': { description: The state., content: { application/json: { schema: { type: object } } } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+  /api/social/people:
+    get:
+      tags: [social]
+      operationId: socialPeople
+      summary: Active accounts on the instance
+      description: Id and name only. No friend records, e-mail addresses or roles.
+      responses:
+        '200': { description: The people., content: { application/json: { schema: { type: object, properties: { people: { type: array, items: { type: object, properties: { id: { type: string }, name: { type: string } } } } } } } } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+  /api/social/feed:
+    get:
+      tags: [social]
+      operationId: socialFeed
+      summary: The family feed (summaries and PRs, never weights or body data)
+      parameters:
+        - { name: before, in: query, schema: { type: integer } }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 50 } }
+      responses:
+        '200': { description: The page., content: { application/json: { schema: { type: object } } } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+  /api/social/routine/create:
+    post:
+      tags: [social]
+      operationId: socialRoutineCreate
+      summary: Share a routine with a set of people
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [members, payload]
+              properties:
+                members: { type: array, items: { type: string } }
+                payload: { type: object }
+                sourceId: { type: string }
+      responses:
+        '200': { description: The shared routine., content: { application/json: { schema: { type: object } } } }
+        '400': { description: 'Validation (`bad-routine`, `empty-routine`, `bad-member`).', content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+  /api/social/routine/save:
+    post:
+      tags: [social]
+      operationId: socialRoutineSave
+      summary: Save a shared routine over the revision it was edited from
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [id, rev, payload]
+              properties:
+                id: { type: string, pattern: '^sr_[a-z2-7]{16}$' }
+                rev: { type: integer }
+                payload: { type: object }
+      responses:
+        '200': { description: The saved routine and the change list., content: { application/json: { schema: { type: object } } } }
+        '409': { description: '`rev-mismatch`: fetch the latest first.', content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+  /api/social/routine/members:
+    post:
+      tags: [social]
+      operationId: socialRoutineMembers
+      summary: Creator adds or removes members
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [id]
+              properties:
+                id: { type: string }
+                add: { type: array, items: { type: string } }
+                remove: { type: array, items: { type: string } }
+      responses:
+        '200': { description: The routine., content: { application/json: { schema: { type: object } } } }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /api/social/routine/leave:
+    post:
+      tags: [social]
+      operationId: socialRoutineLeave
+      summary: Leave a shared routine (the caller keeps a personal copy in the app)
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [id]
+              properties: { id: { type: string } }
+      responses:
+        '200': { description: Done., content: { application/json: { schema: { type: object } } } }
+  /api/social/routine/archive:
+    post:
+      tags: [social]
+      operationId: socialRoutineArchive
+      summary: Creator archives a shared routine
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [id]
+              properties: { id: { type: string } }
+      responses:
+        '200': { description: Done., content: { application/json: { schema: { type: object } } } }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /api/social/routine/history:
+    get:
+      tags: [social]
+      operationId: socialRoutineHistory
+      summary: A shared routine's change log
+      parameters:
+        - { name: id, in: query, required: true, schema: { type: string } }
+      responses:
+        '200': { description: The log., content: { application/json: { schema: { type: object } } } }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /api/social/schedule/create:
+    post:
+      tags: [social]
+      operationId: socialScheduleCreate
+      summary: Create a shared weekly schedule
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [members, week]
+              properties:
+                name: { type: string }
+                members: { type: array, items: { type: string } }
+                week: { type: object }
+      responses:
+        '200': { description: The schedule., content: { application/json: { schema: { type: object } } } }
+  /api/social/schedule/save:
+    post:
+      tags: [social]
+      operationId: socialScheduleSave
+      summary: Save a shared schedule over its revision
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [id, rev, week]
+              properties:
+                id: { type: string }
+                rev: { type: integer }
+                name: { type: string }
+                week: { type: object }
+      responses:
+        '200': { description: The schedule and the change list., content: { application/json: { schema: { type: object } } } }
+        '409': { description: '`rev-mismatch`.', content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+  /api/social/schedule/members:
+    post:
+      tags: [social]
+      operationId: socialScheduleMembers
+      summary: Creator adds or removes schedule members
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [id]
+              properties:
+                id: { type: string }
+                add: { type: array, items: { type: string } }
+                remove: { type: array, items: { type: string } }
+      responses:
+        '200': { description: The schedule., content: { application/json: { schema: { type: object } } } }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /api/social/schedule/leave:
+    post:
+      tags: [social]
+      operationId: socialScheduleLeave
+      summary: Leave a shared schedule
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [id]
+              properties: { id: { type: string } }
+      responses:
+        '200': { description: Done., content: { application/json: { schema: { type: object } } } }
+  /api/social/schedule/archive:
+    post:
+      tags: [social]
+      operationId: socialScheduleArchive
+      summary: Creator archives a shared schedule
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [id]
+              properties: { id: { type: string } }
+      responses:
+        '200': { description: Done., content: { application/json: { schema: { type: object } } } }
+  /api/social/schedule/history:
+    get:
+      tags: [social]
+      operationId: socialScheduleHistory
+      summary: A shared schedule's change log
+      parameters:
+        - { name: id, in: query, required: true, schema: { type: string } }
+      responses:
+        '200': { description: The log., content: { application/json: { schema: { type: object } } } }
+  /api/social/workout/share:
+    post:
+      tags: [social]
+      operationId: socialWorkoutShare
+      summary: Share one of the caller's workouts as a copy
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [id, to]
+              properties:
+                id: { type: string }
+                to: { type: array, minItems: 1, items: { type: string } }
+      responses:
+        '200': { description: '`{ shared: n }`.', content: { application/json: { schema: { type: object, properties: { shared: { type: integer } } } } } }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /api/social/share/answer:
+    post:
+      tags: [social]
+      operationId: socialShareAnswer
+      summary: Accept or decline a workout share
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [id, accept]
+              properties:
+                id: { type: string }
+                accept: { type: boolean }
+      responses:
+        '200': { description: Done., content: { application/json: { schema: { type: object } } } }
+        '404': { $ref: '#/components/responses/NotFound' }
+
 components:
   securitySchemes:
     cookieAuth:
@@ -6071,6 +6332,12 @@ components:
         application/json:
           schema: { $ref: '#/components/schemas/Error' }
           example: { error: "forbidden" }
+    NotFound:
+      description: No such object, or it is not shared with this session.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+          example: { error: "no such shared routine", code: "not-found" }
     SharingOff:
       description: >-
         The community library is off on this server (`sharing-off`, `LIBRARY` unset), or the

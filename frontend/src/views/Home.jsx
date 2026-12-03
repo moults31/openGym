@@ -25,6 +25,7 @@ import { RecapHomeCard } from '../components/Recap.jsx'
 import { scheduleModeOf } from '../lib/rotation.js'
 import { useConnectionTrouble } from '../components/SyncBanner.jsx'
 import { Button } from '../components/ui.jsx'
+import FamilyCard from '../components/FamilyCard.jsx'
 import { tappable } from '../lib/use-sheet-keyboard.js'
 import { glyphOf } from '../lib/glyphs.js'
 import { dayNoteOf } from '../lib/day-notes.js'
@@ -51,6 +52,7 @@ export default function Home() {
   // Once per app start: What's new after an update, or that a newer APK is out (components/WhatsNew.jsx).
   // Only once the profile is in: before that an upgrade looks like a fresh install and its notes are lost.
   const ready = useStore(s => s.ready)
+  const socialOn = useStore(s => !!(s.config && s.config.social && s.config.social.on))
   useEffect(() => { if (ready) lookOnStart(useStore.getState().S, () => nav('/settings/about')) }, [ready])
 
   const today = new Date()
@@ -340,6 +342,9 @@ export default function Home() {
       // Motivation off: no streak card, but the weekly sets line it carried keeps a card of its own.
       : S.homeMuscleSets === true && <div className="card wsets-solo"><WeeklySetsHomeLine S={S} onOpen={() => nav('/stats?section=lifts')} /></div> },
     ]} />
+    {/* The family/social mode (docs/SOCIAL.md), only when the server has SOCIAL=on. It sits outside
+        the arrangeable cards: it is an instance-level surface, not a personal Home card. */}
+    {socialOn && <FamilyCard />}
     <CustomizeLink page="home" />
   </div>
 }

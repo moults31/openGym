@@ -25,6 +25,11 @@ export const BUDGETS = {
   'library.edit': { max: 60, windowMs: H },
   'library.report': { max: 10, windowMs: H },
   'library.import': { max: 120, windowMs: H },
+  // Family/social mode (docs/SOCIAL.md)
+  'social.read': { max: 900, windowMs: H },          // state poll, feed, history
+  'social.write': { max: 180, windowMs: H },         // routine/schedule edits and answers
+  'social.share': { max: 60, windowMs: H },          // workout shares
+  'social.people': { max: 240, windowMs: H },
 };
 
 /** One window per budget. `take(name, key)` is 0 within budget, else the seconds to wait. */

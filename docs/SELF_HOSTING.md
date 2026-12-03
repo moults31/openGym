@@ -1157,6 +1157,23 @@ SHA-256 of every catalogue file (`node scripts/catalogue/media-hashes.mjs` makes
 alone). As the host you answer for what people share: say in your terms how to report something
 and that you remove it when told. Details: [dev/SHARED-LIBRARY-API.md](dev/SHARED-LIBRARY-API.md).
 
+### Family/social mode (`SOCIAL`)
+
+```
+SOCIAL=on
+```
+
+turns on this fork's trusted-instance social layer: active accounts become peers, a family feed
+shows workout summaries and PRs, routines and weekly schedules can be shared and edited by a
+group, and a workout can be sent to someone as an editable copy. There are no friend requests and
+no per-person grants. Turn it on only where the people with accounts trust each other with their
+training summaries. The feed never carries body weight, measurements, notes or photos.
+
+Shared objects live in `data/social/state.json` (with a `.bak`) and are included in the ordinary
+`data/` backup. Each member's profile carries a mirror of a shared routine and the week of a
+schedule they follow. Off by default: no routes, no Family card, no trace in the app. Details:
+[SOCIAL.md](SOCIAL.md).
+
 ### Trainers and gyms (`TRAINERS`) and what admins see (`ADMIN_DATA_VIEW`)
 
 ```

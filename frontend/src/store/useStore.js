@@ -125,6 +125,10 @@ export const DEF = {
   // running ({ id, startedOn, pausedOn?, cycle, bump, saved }) or null. Starting one writes its
   // schedule into `week` or `rotation` above, so everything that reads those follows it.
   programmes: {}, programme: null,
+  // The fork's family/social mode (docs/SOCIAL.md). `socialFeed` is the per-profile switch that
+  // keeps this person's workouts out of everyone else's feed; `socialSchedule` is the followed
+  // shared weekly schedule and the days it last applied (lib/social-sync.js).
+  socialFeed: true, socialSchedule: null,
   exWeights: {}, workouts: [], active: null, customEx: [], gifSize: 'full',
   // Stats activity heatmap metric. Profiles without this key continue to open on time.
   heatmapMetric: 'time',

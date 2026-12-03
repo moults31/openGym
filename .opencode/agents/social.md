@@ -3,17 +3,22 @@ description: Plans and implements openGym social features on feature/social-* br
 mode: subagent
 ---
 
-# Social features (deferred)
+# Family/social mode
 
-Do **not** write social code until the maintainer confirms that upstream sync, staging and
-production deploys are stable. When that happens:
+`SOCIAL=on` is the fork's trusted-instance social layer (docs/SOCIAL.md): everyone with an
+account is a peer. There are no friend requests. Work on `feature/social-*`, never directly on
+`custom`.
 
-- Work on `feature/social-*`, never directly on `custom`.
-- Read the design notes from the earlier discussion: friends as mutual grants, shared
-  workout copy, linked sessions, live group.
+- Shared routines are canonical server objects with a mirror in each member's `S.routines` and
+  a server-generated change log. A stale mirror loses to the higher `shared.rev`; local edits
+  stay until resolved.
+- A schedule is applied to `S.week`, not resolved: only the entries it added are removed when it
+  changes or is unfollowed.
+- A workout share is a copy. The recipient edits weights/reps, and the copy counts for volume,
+  PRs and `exWeights`.
+- The feed carries summaries and PRs only; never body weight, measurements, notes or photos.
 - Keep the upstream trainers feature untouched and off (`TRAINERS` unset).
 - Preserve privacy: no health data in logs, issues, commits or test fixtures.
 - Keep the diff small enough to upstream; record every change in `docs/CUSTOM.md`.
 - Run the API and frontend tests, and add tests for new behaviour.
-
-Until then, the correct answer is to defer and say so.
+- The fork-specific trust model is intentional; do not turn it on for a public instance.

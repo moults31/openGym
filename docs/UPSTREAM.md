@@ -46,7 +46,8 @@ bypass the drift gate.
   default branch; `main` stays a disposable mirror.
 - **2026-12-02** — Deploy target is the Unraid host over Tailscale with a restricted SSH
   key and a forced-command deploy script. No inbound ports, no long-lived runner.
-- **2026-12-02** — Social features, TestFlight and upstreaming are deferred.
+- **2026-12-02** — Social features are now the fork's `SOCIAL` family mode (docs/SOCIAL.md);
+  TestFlight and upstreaming remain later decisions.
 - **2026-12-02** — Host addresses, ports and the public entry live in a private operator
   note, not in this repository. The fork was made private for that reason.
 
