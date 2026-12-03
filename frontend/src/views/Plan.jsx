@@ -2,6 +2,7 @@ import { useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useStore } from '../store/useStore.js'
 import { useUI } from '../store/useUI.js'
+import { useSocial } from '../store/useSocial.js'
 import { DAYN, DAYS, weekOrder, weekStartOf, uid, exCount, routineCount, todayISO, fmtDate } from '../lib/format.js'
 import { t } from '../lib/i18n.js'
 import { nameIn, said } from '../lib/a11y-name.js'
@@ -36,15 +37,13 @@ import { groupRoutines, folderOpen, setFolderOpen } from '../lib/routine-folders
 import { isFavRoutine } from '../lib/routine-favs.js'
 import { routineFromWorkoutSheet } from '../components/RoutineFromWorkout.jsx'
 import { routineSources } from '../lib/session-routines.js'
-import FamilyScheduleCard from '../components/FamilyScheduleCard.jsx'
+import SharedSchedules from '../components/SharedSchedules.jsx'
+import { PLAN_VIEW_KEY, readPlanView, readScheduleView, rememberPlanView, rememberScheduleView } from '../lib/plan-view.js'
 
 // Plan has two views (v1.3.11): Schedule (how you train, and when) and Routines (what you
 // train). The last one you looked at comes back: a per-device convenience, never synced, so it
-// lives in this browser's storage and not in S.
-export const PLAN_VIEW_KEY = 'gym_plan_view'
-const readView = () => {
-  try { return localStorage.getItem(PLAN_VIEW_KEY) === 'routines' ? 'routines' : 'schedule' } catch { return 'schedule' }
-}
+// lives in this browser's storage and not in S (lib/plan-view.js).
+export { PLAN_VIEW_KEY }
 
 /* Undo for Plan's two removals (v1.3.11). Both go through the store's normal update, so sync
    sees an ordinary edit (a routine put back clears its own removal stamp, lib/sync-merge.js). */
@@ -145,10 +144,10 @@ export default function Plan() {
   const coachMode = useStore(s => s.coachLocal?.mode)
   const user = useStore(s => s.user)
   const fileRef = useRef(null)
-  const [view, setViewState] = useState(readView)
+  const [view, setViewState] = useState(readPlanView)
   const setView = v => {
     setViewState(v)
-    try { localStorage.setItem(PLAN_VIEW_KEY, v) } catch { /* private mode: the view just isn't remembered */ }
+    rememberPlanView(v)
   }
 
   /* The Coach's way in from Plan: its own button in the header (a banner over the week was too
@@ -214,6 +213,14 @@ function newRoutine(update, nav) {
 
 function Schedule({ S, update, nav, mode }) {
   const [editLoop, setEditLoop] = useState(false)
+  // The shared schedules are the other side of this view (docs/SOCIAL.md): the personal week and
+  // loop are untouched, and following a shared schedule adds its days to S.week. The side you
+  // last looked at comes back per device, like Plan's own Schedule / Routines switch.
+  const socialOn = useStore(s => !!(s.config && s.config.social && s.config.social.on))
+  const schedules = useSocial(s => s.schedules)
+  const [schedView, setSchedView] = useState(readScheduleView)
+  const setSched = v => { setSchedView(v); rememberScheduleView(v) }
+
   /* The rotation editor. What it shows is the live pass when there is one, otherwise the saved
      sequence — S.rotation is only a definition, so the pass is the truth whenever it exists.
      Every edit writes straight through saveRotation: an edit IS the save (and, for a queue
@@ -318,8 +325,23 @@ function Schedule({ S, update, nav, mode }) {
   const stateWord = item => item.state === 'pinned' ? fmtDate(item.on, true)
     : { done: t('Done'), next: t('Up next'), later: t('Later') }[item.state]
   const editing = editLoop && !external
+  const shared = socialOn && schedView === 'shared'
+  const followed = socialOn && S.socialSchedule?.id
+    ? schedules.find(x => x.id === S.socialSchedule.id) || { name: t('Family schedule') }
+    : null
+
+  const subtab = socialOn && <Segmented className="plan-subviews" value={schedView} onChange={setSched}
+    options={[{ value: 'personal', label: t('My week') }, { value: 'shared', label: t('Shared') }]} />
+
+  if (shared) return <>{subtab}<SharedSchedules /></>
 
   return <>
+    {subtab}
+    {/* A followed schedule writes its days into the week below. Saying where they come from, one
+        tap from the schedules themselves, keeps the shared side discoverable in the personal view. */}
+    {followed && <button type="button" className="prog-strip" onClick={() => setSched('shared')}>
+      <Icon name="calendar" /><span className="grow">{t('Following “{0}”', followed.name || t('Family schedule'))}</span><span className="tag acc">{t('Shared')}</span>
+    </button>}
     <Section className="plan-mode" tour="plan-mode" footer={mode === 'rotation'
       ? t('Routines in a loop. Whatever is next stays next until you train it, whatever the day.')
       : t('The same routines on the same weekdays, every week.')}>
@@ -334,8 +356,8 @@ function Schedule({ S, update, nav, mode }) {
       <SeasonDeco spot="plan-card" />
     </Section>
 
-    {/* A shared weekly schedule, when the server has SOCIAL=on and someone made one. */}
-    <FamilyScheduleCard />
+    {/* A shared weekly schedule used to sit here as a card; it now has its own side of this view
+        (SharedSchedules) and the strip above points at it. */}
 
     {!S.routines.length && <EmptyState className="plan-empty" icon="clipboard" title={t('No routines yet.')} text={t('Make one, or grab the starter plan to get going.')}>
       <Button variant="tinted" icon="clipboard" onClick={starterPlanSheet}>{t('Load starter plan')}</Button>
@@ -479,8 +501,18 @@ function Routines({ S, update, nav }) {
   // Which folders are open on this device (lib/routine-folders.js), keyed by lower-case name.
   const [openFolders, setOpenFolders] = useState({})
   const toggleFolder = (f, open) => { setFolderOpen(f, open); setOpenFolders(o => ({ ...o, [f.toLowerCase()]: open })) }
+  const openSheet = useUI(s => s.openSheet)
   const swipe = workoutControls(S).swipeSets
   const routines = S.routines
+  // Mirrors of shared routines live in S.routines too (lib/social-sync.js). They get their own
+  // group above the personal list: local delete and reorder do not apply to them, and their own
+  // page carries the members, the change log and Leave / Archive.
+  const socialOn = useStore(s => !!(s.config && s.config.social && s.config.social.on))
+  const socialRoutines = useSocial(s => s.routines)
+  const sharedRoutines = socialOn ? routines.filter(r => !!r.shared) : []
+  const personalRoutines = socialOn ? routines.filter(r => !r.shared) : routines
+  const openSharedHistory = r => import('../components/SocialSheets.jsx')
+    .then(m => openSheet(close => <m.SocialHistorySheet kind="routine" id={r.id} name={r.name} close={close} />))
   // The order of this list is the order of `S.routines`, and every other screen reads the same
   // array (the Start screen, the day sheets, the routine pickers), so moving a routine here moves
   // it everywhere (#142). A hold moves one, in Edit too (EditRoutines, HeldRoutines).
@@ -512,16 +544,35 @@ function Routines({ S, update, nav }) {
 
   return <>
     <div className="row between plan-sec-h plan-routines-bar">
-      {routines.length > 0
+      {personalRoutines.length > 0
         ? <button className="plan-textbtn" aria-pressed={edit} onClick={() => setEdit(e => !e)}>{edit ? t('Done') : t('Edit')}</button>
         : <span />}
       <Button size="sm" variant="tinted" icon="plus" data-tour="plan-new" onClick={addRoutine}>{t('New routine')}</Button>
     </div>
     {routines.length ? <>
+      {sharedRoutines.length > 0 && <div className="plan-folder-sect plan-shared-routines">
+        <h4 className="sec plan-favs-h"><Icon name="globe" />{t('Shared with the family')}</h4>
+        <div className="list routine-list plan-routines">
+          {sharedRoutines.map(r => {
+            const members = (socialRoutines.find(x => x.id === r.id)?.members || []).map(p => p.name).filter(Boolean).join(', ')
+            return <div key={r.id} className="item plan-routine tap-host">
+              <span className="lrow-i"><Icon name={glyphOf(r.emoji)} /></span>
+              <button type="button" className="grow item-open tap-main" onClick={() => nav('/plan/r/' + r.id)}>
+                <span className="tt">{r.name}</span>
+                <span className="ss">{exCount(r.ex.length)}{members ? ' · ' + members : ''}</span>
+              </button>
+              <MiniBodyMap routines={[r]} body={S.body} />
+              <button className="iconbtn" aria-label={t('History')} onClick={() => openSharedHistory(r)}><Icon name="history" /></button>
+              <Icon name="chevronRight" className="chev" />
+            </div>
+          })}
+        </div>
+      </div>}
+      {personalRoutines.length ? <>
       {edit
         // Edit keeps the folders (#1534): each one under its header, open and not folding while
         // you edit, a drag moving a routine within its folder as the hold does outside Edit.
-        ? groupRoutines(routines).map(g => {
+        ? groupRoutines(personalRoutines).map(g => {
           if (!g.routines.length) return null
           const list = <EditRoutines key={'e' + g.folder} list={g.routines} update={update} sub={sub} remove={remove} folder={g.folder} />
           if (!g.folder) return list
@@ -534,8 +585,8 @@ function Routines({ S, update, nav }) {
         })
         // Starred routines first, under Favourites (#327, lib/routine-favs.js): out of their
         // folder while starred, so each routine shows once. Edit still orders S.routines itself.
-        : [...(routines.some(isFavRoutine) ? [{ folder: '', fav: true, routines: routines.filter(isFavRoutine) }] : []),
-          ...groupRoutines(routines.filter(r => !isFavRoutine(r)))].map(g => {
+        : [...(personalRoutines.some(isFavRoutine) ? [{ folder: '', fav: true, routines: personalRoutines.filter(isFavRoutine) }] : []),
+          ...groupRoutines(personalRoutines.filter(r => !isFavRoutine(r)))].map(g => {
           if (!g.routines.length) return null
           const open = !g.folder || (openFolders[g.folder.toLowerCase()] ?? folderOpen(g.folder))
           const list = open && <HeldRoutines key={'l' + (g.fav ? '*' : g.folder)} list={g.routines} update={update} className="list routine-list plan-routines"
@@ -569,6 +620,7 @@ function Routines({ S, update, nav }) {
           </div>
         })}
       <p className="sect-f">{edit ? t('Drag to reorder. Tap the minus to delete.') : t('Tap a routine to edit it, or hold it to move it. Delete is behind Edit.')}</p>
+      </> : <p className="sect-f">{t('Only the shared routines above so far. Make your own with New routine.')}</p>}
     </> : <>
       <EmptyState icon="clipboard" title={t('No routines yet.')} text={t('Make one, or grab the starter plan to get going.')}>
         <Button variant="tinted" icon="clipboard" onClick={starterPlanSheet}>{t('Load starter plan')}</Button>

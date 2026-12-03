@@ -32,14 +32,14 @@ afterEach(() => {
 })
 
 describe('Family screen', () => {
-  it('renders the feed, the shared routine and the people', async () => {
+  it('renders the feed, the pending share and the people, and points shared plans at Plan', async () => {
     useStore.setState({ S: { ...structuredClone(DEF), socialFeed: true }, user: { id: 'u_a', name: 'Anna' }, config: { social: { on: true } } })
     useSocial.setState({
       on: true, rev: 1, loaded: true, error: null,
       people: [{ id: 'u_a', name: 'Anna' }, { id: 'u_b', name: 'Ben' }],
-      routines: [{ id: 'sr_aaaaaaaaaaaaaaaa', rev: 1, members: [{ id: 'u_a', name: 'Anna' }, { id: 'u_b', name: 'Ben' }], createdBy: { id: 'u_a', name: 'Anna' }, payload: { name: 'Push', ex: [{ id: 'bench' }] } }],
+      routines: [],
       schedules: [],
-      shares: [],
+      shares: [{ id: 'sh1', from: { id: 'u_b', name: 'Ben' }, workout: { name: 'Legs', d: '2026-12-01' } }],
       feed: [{ user: { id: 'u_b', name: 'Ben' }, workoutId: 'w1', d: '2026-12-01', name: 'Legs', sets: 3, exercises: ['squat'], prs: [], start: 1 }],
       feedNext: null,
     })
@@ -48,9 +48,14 @@ describe('Family screen', () => {
     root = createRoot(container)
     await act(async () => { root.render(<MemoryRouter><Family /></MemoryRouter>) })
     expect(container.textContent).toContain('Family feed')
-    expect(container.textContent).toContain('Shared plans')
-    expect(container.textContent).toContain('Push')
+    expect(container.textContent).toContain('For you')
     expect(container.textContent).toContain('Legs')
     expect(container.textContent).toContain('Ben')
+    expect(container.textContent).toContain('Shared routines and schedules are in Plan')
+    // The shared plans card moved to Plan; Family is the feed, the shares and the people.
+    expect(container.textContent).not.toContain('New schedule')
+    // No .tap-main without a .tap-host row: its overlay escaped to the whole page and swallowed
+    // other buttons (the bug that made New schedule open a routine).
+    expect([...container.querySelectorAll('.tap-main')].every(el => el.closest('.tap-host'))).toBe(true)
   })
 })
