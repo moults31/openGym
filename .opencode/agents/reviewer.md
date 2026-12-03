@@ -34,6 +34,8 @@ Review the diff, not the intent.
 ## Fork hygiene
 
 - Custom changes stay deployment-only and are recorded in `docs/CUSTOM.md`.
+- No instruction asks for full test suites, app builds or Docker builds on the Unraid host;
+  full verification goes to `ci`.
 - `main` has no custom commits.
 - App-code changes have tests and a `feature/*` branch.
 

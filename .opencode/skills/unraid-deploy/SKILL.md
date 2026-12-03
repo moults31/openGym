@@ -59,5 +59,7 @@ array. Keep the 10 newest; never commit one.
 - Print `.env` values.
 - Delete `data/`.
 - Run arbitrary commands through the deploy key.
+- Run test suites, app builds or Docker builds on the host; full verification is `ci`'s job
+  (see `AGENTS.md`).
 - Health-check through the public URL; use `127.0.0.1:${WEB_PORT}`.
 - Put host addresses, ports or the public entry in this repository.

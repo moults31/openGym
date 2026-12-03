@@ -35,7 +35,13 @@ You keep `moults31/openGym` in sync with upstream and deploy it safely. Read `AG
 
 ## Checks before pushing
 
+Push the branch and let the PR checks do the full verification (`ci`, plus `test.yml` for
+the paths you touched). Never run the full suites or a production build on the Unraid
+host — see `AGENTS.md`, "Tests and builds run in CI, not on the host".
+
+For a quick local check on a developer machine, run only the affected files:
+
 ```bash
-(cd api && npm ci --omit=optional --no-audit --no-fund && npm test)
-(cd frontend && npm ci --ignore-scripts --no-audit --no-fund && npm test && npm run build)
+(cd api && node --test test/<file>.test.js)
+(cd frontend && npx vitest run <path/to/file.test.jsx>)
 ```

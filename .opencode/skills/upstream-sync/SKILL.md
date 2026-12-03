@@ -35,15 +35,16 @@ Rules:
 - If a conflict is in app code, read `docs/CUSTOM.md` before choosing.
 - Prefer upstream behaviour. Keep any custom change minimal and record it.
 
-Then:
+Then push the branch and let `ci` and `drift` verify it. Do not run the full API or
+frontend suites on the Unraid host; see `AGENTS.md`, "Tests and builds run in CI, not on
+the host". A quick check is one affected file:
 
 ```bash
-(cd api && npm ci --omit=optional --no-audit --no-fund && npm test)
-(cd frontend && npm ci --ignore-scripts --no-audit --no-fund && npm test && npm run build)
-git add -A && git commit
-git push
-gh pr checks <number> --watch
+(cd api && node --test test/<file>.test.js)
+(cd frontend && npx vitest run <path/to/file.test.jsx>)
 ```
+
+`gh pr checks <number> --watch`
 
 Auto-merge finishes the PR when `ci` and `drift` pass. Do not bypass the gate.
 
