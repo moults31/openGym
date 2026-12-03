@@ -69,17 +69,60 @@ documentation ranges (`192.0.2.0/24`, `198.51.100.0/24`, `203.0.113.0/24`) and
 `scripts/custom/check-no-infra.sh` enforces this in CI. Run it before pushing. The
 `reviewer` agent treats a violation as blocking.
 
-## Before you push
+## Tests and builds run in CI, not on the host
 
-Run the same checks CI runs:
+Full verification belongs to GitHub Actions. Open the PR and let the required checks run:
+
+- `ci` — API suite, frontend suite, native-localization check, frontend build, privacy
+  guard, and a no-push build of all three images.
+- `test.yml` — the wider upstream suite (frontend with coverage and typecheck, API, MCP,
+  catalogue, images) for the paths a change touches.
+- `release-deploy.yml` — the release images, built from `custom` after merge.
+
+A green `ci` is the gate. Do not reproduce it locally on the Unraid host.
+
+### Never on the Unraid host
+
+The Unraid host runs the production stack beside other containers. It is not a build
+machine. Do not run there, or in any container on it:
+
+- `npm test` in `api/`, `frontend/` or `mcp/`, or a full `npx vitest run` — the frontend
+  suite is ~10k tests across many worker forks;
+- `npm run build`, `npm run build:mobile`, or a Docker image build;
+- `npm ci` for a checkout you only want to test — the install is heavy too.
+
+A full frontend suite has already taken the host from healthy to unresponsive: load and
+memory exhausted, reboot required. That is a capacity failure, not a failing test, and it
+is not worth repeating to "confirm" a change. CI confirms it.
+
+### Quick checks on a developer machine
+
+Keep the loop targeted; leave the full suite to CI.
 
 ```bash
-# API
-(cd api && npm ci --omit=optional --no-audit --no-fund && npm test)
+# Frontend: one file, or one test name
+(cd frontend && npx vitest run src/views/Plan.day-rows.test.jsx)
+(cd frontend && npx vitest run -t 'opens on the keyboard too')
 
-# Frontend
-(cd frontend && npm ci --ignore-scripts --no-audit --no-fund && npm test && npm run build)
+# API: one file
+(cd api && node --test test/calendar.test.js)
+
+# Cheap checks that do not build the app
+(cd frontend && npm run typecheck)
 ```
+
+### If a full local run is unavoidable
+
+Developer machine only, never the Unraid host, and never while a parity check, mover,
+backup or other array operation is running:
+
+```bash
+(cd frontend && nice -n 19 ionice -c3 npx vitest run --maxWorkers=2)
+(cd api && nice -n 19 ionice -c3 node --test test/*.test.js)
+```
+
+Use `--maxWorkers=4` only on a machine with spare cores and nothing else running. If load
+climbs or the machine starts swapping, stop and let CI finish the verification.
 
 If you only changed docs/workflows, say so in the PR and let `ci` confirm.
 

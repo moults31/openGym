@@ -20,5 +20,6 @@ account is a peer. There are no friend requests. Work on `feature/social-*`, nev
 - Keep the upstream trainers feature untouched and off (`TRAINERS` unset).
 - Preserve privacy: no health data in logs, issues, commits or test fixtures.
 - Keep the diff small enough to upstream; record every change in `docs/CUSTOM.md`.
-- Run the API and frontend tests, and add tests for new behaviour.
+- Add tests for new behaviour; verify through `ci`, never by running the full suites or a
+  build on the Unraid host (see `AGENTS.md`). Locally, run only the files you changed.
 - The fork-specific trust model is intentional; do not turn it on for a public instance.
