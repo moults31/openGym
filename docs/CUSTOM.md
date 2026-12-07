@@ -47,6 +47,9 @@ The feature also touches these upstream files, which is why it is app code: `api
   conflict): `cla.yml`, `cla-issue.yml`, `docker-publish.yml`, `ios.yml`, `mirror.yml`,
   `pages.yml`, `release-check.yml`. `audit.yml`, `test.yml` and the new workflows stay
   active.
+- The public mirror `moults31/openGym-public` carries its own copy of the upstream
+  workflows. Its `ios.yml` is disabled (2026-12-07): it is the only workflow in these
+  repositories that runs on macOS, and the fork uses neither macOS nor iOS.
 - Secrets `UNRAID_SSH_KEY`, `SYNC_TOKEN`, `TS_OAUTH_CLIENT_ID` and `TS_OAUTH_SECRET` are
   set.
 - Host port and other operator values are in the private operator note, not in this repo.
