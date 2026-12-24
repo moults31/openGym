@@ -12,7 +12,7 @@ import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { boundPort } from './helpers.mjs';
-import { stampPut } from '../sync-stamps.js';
+import { highestStamp, stampPut } from '../sync-stamps.js';
 
 const clone = v => JSON.parse(JSON.stringify(v));
 const NOW = 1_800_000_000_000;
@@ -433,6 +433,35 @@ test('an unstamped push keeps the Coach lines another device added, and an Undo 
   assert.deepEqual(next.coach.snapshots.map(x => x.proposalId), ['p1']);   // p2 was undone
 });
 
+test('bandEx is stamped per exercise and stale unstamped values revert per key', () => {
+  let cur = stored();
+  cur.bandEx = { '0043': true };
+  cur.edited = { ...cur.edited, 'bandEx.0043': NOW - 4000 };
+  const older = clone(cur);
+  older.edited = { ...older.edited, 'bandEx.0043': NOW - 8000 };
+
+  // App updates 0043 to false (records prior true)
+  const app = clone(cur);
+  app.bandEx = { '0043': false };
+  app.edited = { ...app.edited, 'bandEx.0043': NOW - 1000 };
+  stampPut(clone(cur), app, { overRead: true, stamped: true, now: NOW - 1000 });
+  cur = app;
+
+  // API/unstamped client adds 0025 on the copy it read and sends a stale 0043
+  const writer = clone(older);
+  writer.bandEx = { '0043': true, '0025': true };
+  stampPut(clone(cur), writer, { overRead: true, stamped: false, now: NOW });
+  assert.equal(writer.edited.bandEx, undefined);
+  assert.ok(writer.edited['bandEx.0025'] >= NOW);
+  assert.equal(writer.bandEx['0025'], true);
+  assert.equal(writer.bandEx['0043'], false);
+});
+
+test('highestStamp reads bodyweight and measurements entry timestamps', () => {
+  assert.equal(highestStamp({ bodyweight: [{ d: '2026-10-01', w: 80, t: 15 }] }), 15);
+  assert.equal(highestStamp({ measurements: [{ d: '2026-10-02', waist: 80, t: 22 }] }), 22);
+});
+
 test('a stale shared-routine mirror cannot overwrite a newer one', () => {
   const cur = { ...stored(), routines: [{ id: 'sr_aaaaaaaaaaaaaaaa', name: 'New', ex: [], shared: { id: 'sr_aaaaaaaaaaaaaaaa', rev: 3 }, _ts: NOW - 1000 }] };
   const next = clone(cur);
@@ -441,7 +470,6 @@ test('a stale shared-routine mirror cannot overwrite a newer one', () => {
   assert.equal(next.routines[0].name, 'New');
   assert.equal(next.routines[0].shared.rev, 3);
 });
-
 
 test("a member's unsaved shared mirror is not replaced by the canonical object yet", () => {
   const cur = { ...stored(), routines: [{ id: 'sr_bbbbbbbbbbbbbbbb', name: 'Server', ex: [], shared: { id: 'sr_bbbbbbbbbbbbbbbb', rev: 3 }, _ts: NOW - 1000 }] };

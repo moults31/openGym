@@ -2,7 +2,7 @@
 // The finish summary's Share (v1.4.5): right next to the way out, which stays right under the
 // numbers, and it opens the same picture sheet as History's "Share as image".
 import React, { act } from 'react'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createRoot } from 'react-dom/client'
 import { DEF, useStore } from './store/useStore.js'
 import { useUI } from './store/useUI.js'
@@ -52,7 +52,7 @@ describe('finish summary: Share', () => {
     expect(host.querySelector('.bodymap, [data-keep-in-routine]')?.compareDocumentPosition(row) & Node.DOCUMENT_POSITION_PRECEDING).toBeTruthy()
   })
 
-  it('opens the picture sheet for the saved workout: four templates, three sizes, three looks', async () => {
+  it('opens the picture sheet for the saved workout: five templates, three sizes, three looks', async () => {
     act(() => finishWorkoutNow())
     renderTopSheet()
     await settle()
@@ -62,8 +62,29 @@ describe('finish summary: Share', () => {
     renderTopSheet()
     await settle()
     expect(host.querySelector('h3').textContent).toBe('Share workout')
-    expect([...host.querySelectorAll('.sharew-tpl button')].map(b => b.textContent)).toEqual(['Classic', 'Photo', 'Lifts', 'Sticker'])
+    expect([...host.querySelectorAll('.sharew-tpl button')].map(b => b.textContent)).toEqual(['Classic', 'Photo', 'Lifts', 'Sticker', 'All sets'])
     const labels = [...host.querySelectorAll('.share-opts button')].map(b => b.textContent)
     expect(labels).toEqual(['Story 9:16', 'Portrait 4:5', 'Square 1:1', 'Dark', 'Light', 'Accent'])
+  })
+
+  it('offers a one-tap Garmin .fit download beside the summary actions in the web app', async () => {
+    const blobs = []
+    const createObjectURL = vi.spyOn(URL, 'createObjectURL').mockImplementation(blob => { blobs.push(blob); return 'blob:fit' })
+    const revokeObjectURL = vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {})
+    const clicked = []
+    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function () { clicked.push(this.download) })
+    act(() => finishWorkoutNow())
+    renderTopSheet()
+    await settle()
+    const fit = host.querySelector('[data-fin-fit]')
+    expect(fit.textContent).toContain('Export as .fit file')
+    act(() => fit.click())
+    expect(clicked).toHaveLength(1)
+    expect(clicked[0]).toMatch(/^opengym-\d{4}-\d{2}-\d{2}-\d{4}\.fit$/)
+    const bytes = new Uint8Array(await blobs[0].arrayBuffer())
+    expect(String.fromCharCode(...bytes.slice(8, 12))).toBe('.FIT')
+    click.mockRestore()
+    createObjectURL.mockRestore()
+    revokeObjectURL.mockRestore()
   })
 })

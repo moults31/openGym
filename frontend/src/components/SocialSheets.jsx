@@ -5,10 +5,10 @@ import { useStore } from '../store/useStore.js'
 import { useSocial } from '../store/useSocial.js'
 import { useUI } from '../store/useUI.js'
 import { t, exerciseNameFor } from '../lib/i18n.js'
-import { exOr } from '../lib/exercises.js'
-import { fmtDate, isoOf, DAYN } from '../lib/format.js'
+import { exOr } from '../lib/exercises.ts'
+import { fmtDate, isoOf, DAYN } from '../lib/format.ts'
 import { convertExact } from '../lib/units.js'
-import { syncSideAggregate } from '../lib/workout-model.js'
+import { syncSideAggregate } from '../lib/workout-model.ts'
 import {
   routineHistory, scheduleHistory, createSchedule, saveSchedule, scheduleMembers,
   leaveSchedule, archiveSchedule, routineMembers, leaveRoutine, archiveRoutine, createRoutine,
