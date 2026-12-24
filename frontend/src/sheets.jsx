@@ -125,6 +125,7 @@ import { isFav, toggleFav, sortFavouritesFirst, sortYoursFirst } from './lib/fav
 import { buildSessionEntries, buildPlannedEntry, buildSessionEntry, plannedConfigOf, startsFromLast } from './lib/session-start.js'
 import { finishCompare, finishCardio } from './lib/finish-compare.js'
 import { workoutFit, fitFileName } from './lib/fit-export.js'
+import { appleHealthShortcutAvailable, appleHealthShortcutUrl } from './lib/apple-health-shortcut.js'
 import { joinSessionNoProg } from './lib/session-noprog.js'
 import { buildCombinedEntries, deriveSessionName } from './lib/session-merge.js'
 import { dayPicks, setDayPick } from './lib/day-pick.ts'
@@ -4069,6 +4070,12 @@ function WorkoutDetail({ w, close, again }) {
     const rec = { ...(st.workouts.find(x => sameWorkout(x, w)) || w), note: note.trim() }
     printWorkout(st, rec, { owner: useStore.getState().user?.name || '' })
   }
+  const sendToAppleHealth = () => {
+    const rec = st.workouts.find(x => sameWorkout(x, w)) || w
+    const url = appleHealthShortcutAvailable(rec, { state: st }) ? appleHealthShortcutUrl(rec, { state: st }) : null
+    if (!url) { toast(t('Could not prepare the workout for Apple Health.')); return }
+    window.location.href = url
+  }
   const shareAsImage = () => shareWorkoutSheet(st.workouts.find(x => sameWorkout(x, w)) || w)
   // The fork's family mode (docs/SOCIAL.md): a copy into the history of the people picked. The
   // sheet is imported when used, so the sheet module does not import this one back at load.
@@ -4132,6 +4139,7 @@ function WorkoutDetail({ w, close, again }) {
           { icon: 'copy', label: t('Copy as text'), onClick: copyAsText },
           { icon: 'note', label: t('Save as PDF'), onClick: saveAsPdf },
           { icon: 'download', label: t('Export as .fit file'), onClick: exportFit },
+          appleHealthShortcutAvailable(st.workouts.find(x => sameWorkout(x, w)) || w, { state: st }) && { icon: 'heart', label: t('Send to Apple Health'), onClick: sendToAppleHealth },
         ] },
         { items: [
           { icon: 'trash', label: t('Delete workout'), danger: true, onClick: deleteWorkout },
@@ -5158,6 +5166,15 @@ function UpdateRoutine({ offers }) {
 function FinishSummary({ w, prs, e1prs = [], additions = [], offers = [], close }) {
   const st = useStore(s => s.S)
   const trained = loadOfWorkouts([w])
+  // Safari and a home-screen web app cannot call HealthKit; a Shortcut logs the session instead.
+  const healthUrl = appleHealthShortcutAvailable(w, { state: st }) ? appleHealthShortcutUrl(w, { state: st }) : null
+  // The same .fit file Workout options exports, one tap from the summary for Garmin Connect's
+  // Import Data (the web app has no Garmin watch link; docs/WEB_WATCHES.md).
+  const downloadFit = () => {
+    const rec = S().workouts.find(x => x.id === w.id) || w
+    try { saveFitFile(new Blob([workoutFit(rec, { unit: st.unit, version: __APP_VERSION__ })], { type: 'application/vnd.ant.fit' }), fitFileName(rec)) }
+    catch { toast(t('Could not create the file')) }
+  }
   return <div style={{ textAlign: 'center', padding: '8px 0' }}>
     {/* Sticky, so the summary can be left from the top however far it has been scrolled. */}
     <div className="fin-x"><button type="button" className="iconbtn" aria-label={t('Close')} onClick={() => closeThenNav(close, '/home')}><Icon name="xmark" /></button></div>
@@ -5182,6 +5199,8 @@ function FinishSummary({ w, prs, e1prs = [], additions = [], offers = [], close 
       {/* The workout as a picture for a Story or a chat (components/ShareCard.jsx), the same
           card History's Share as image makes. */}
       {isOn(st, 'motivation') && <Button variant="tinted" icon="share" data-fin-share onClick={() => shareWorkoutSheet(S().workouts.find(x => x.id === w.id) || w)}>{t('Share')}</Button>}
+      {healthUrl && <Button variant="tinted" icon="heart" data-fin-health onClick={() => { window.location.href = healthUrl }}>{t('Apple Health')}</Button>}
+      {!MOBILE && <Button variant="tinted" icon="download" data-fin-fit onClick={downloadFit}>{t('Export as .fit file')}</Button>}
       {useStore.getState().config?.social?.on && <Button variant="tinted" icon="globe" onClick={() => {
         const rec = S().workouts.find(x => x.id === w.id) || w
         import('./components/SocialSheets.jsx').then(m => ui().openSheet(c => <m.ShareWorkoutSheet workout={rec} close={c} />))
