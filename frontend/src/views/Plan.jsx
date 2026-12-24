@@ -2,12 +2,8 @@ import { useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useStore } from '../store/useStore.js'
 import { useUI } from '../store/useUI.js'
-<<<<<<< HEAD
 import { useSocial } from '../store/useSocial.js'
-import { DAYN, DAYS, weekOrder, weekStartOf, uid, exCount, routineCount, todayISO, fmtDate } from '../lib/format.js'
-=======
 import { DAYN, DAYS, weekOrder, weekStartOf, uid, exCount, routineCount, todayISO, fmtDate } from '../lib/format.ts'
->>>>>>> refs/tags/v1.4.7
 import { t } from '../lib/i18n.js'
 import { nameIn, said } from '../lib/a11y-name.js'
 import {

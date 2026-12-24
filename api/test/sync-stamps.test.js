@@ -433,25 +433,6 @@ test('an unstamped push keeps the Coach lines another device added, and an Undo 
   assert.deepEqual(next.coach.snapshots.map(x => x.proposalId), ['p1']);   // p2 was undone
 });
 
-<<<<<<< HEAD
-test('a stale shared-routine mirror cannot overwrite a newer one', () => {
-  const cur = { ...stored(), routines: [{ id: 'sr_aaaaaaaaaaaaaaaa', name: 'New', ex: [], shared: { id: 'sr_aaaaaaaaaaaaaaaa', rev: 3 }, _ts: NOW - 1000 }] };
-  const next = clone(cur);
-  next.routines[0] = { ...next.routines[0], name: 'Stale', shared: { id: 'sr_aaaaaaaaaaaaaaaa', rev: 1 }, _ts: NOW + 1000 };
-  stampPut(cur, next, { overRead: false, stamped: true, now: NOW });
-  assert.equal(next.routines[0].name, 'New');
-  assert.equal(next.routines[0].shared.rev, 3);
-});
-
-
-test("a member's unsaved shared mirror is not replaced by the canonical object yet", () => {
-  const cur = { ...stored(), routines: [{ id: 'sr_bbbbbbbbbbbbbbbb', name: 'Server', ex: [], shared: { id: 'sr_bbbbbbbbbbbbbbbb', rev: 3 }, _ts: NOW - 1000 }] };
-  const next = clone(cur);
-  next.routines[0] = { ...next.routines[0], name: 'Mine', shared: { id: 'sr_bbbbbbbbbbbbbbbb', rev: 1, dirty: true }, _ts: NOW + 1000 };
-  stampPut(cur, next, { overRead: false, stamped: true, now: NOW });
-  assert.equal(next.routines[0].name, 'Mine');
-  assert.equal(next.routines[0].shared.rev, 1);
-=======
 test('bandEx is stamped per exercise and stale unstamped values revert per key', () => {
   let cur = stored();
   cur.bandEx = { '0043': true };
@@ -479,5 +460,22 @@ test('bandEx is stamped per exercise and stale unstamped values revert per key',
 test('highestStamp reads bodyweight and measurements entry timestamps', () => {
   assert.equal(highestStamp({ bodyweight: [{ d: '2026-10-01', w: 80, t: 15 }] }), 15);
   assert.equal(highestStamp({ measurements: [{ d: '2026-10-02', waist: 80, t: 22 }] }), 22);
->>>>>>> refs/tags/v1.4.7
+});
+
+test('a stale shared-routine mirror cannot overwrite a newer one', () => {
+  const cur = { ...stored(), routines: [{ id: 'sr_aaaaaaaaaaaaaaaa', name: 'New', ex: [], shared: { id: 'sr_aaaaaaaaaaaaaaaa', rev: 3 }, _ts: NOW - 1000 }] };
+  const next = clone(cur);
+  next.routines[0] = { ...next.routines[0], name: 'Stale', shared: { id: 'sr_aaaaaaaaaaaaaaaa', rev: 1 }, _ts: NOW + 1000 };
+  stampPut(cur, next, { overRead: false, stamped: true, now: NOW });
+  assert.equal(next.routines[0].name, 'New');
+  assert.equal(next.routines[0].shared.rev, 3);
+});
+
+test("a member's unsaved shared mirror is not replaced by the canonical object yet", () => {
+  const cur = { ...stored(), routines: [{ id: 'sr_bbbbbbbbbbbbbbbb', name: 'Server', ex: [], shared: { id: 'sr_bbbbbbbbbbbbbbbb', rev: 3 }, _ts: NOW - 1000 }] };
+  const next = clone(cur);
+  next.routines[0] = { ...next.routines[0], name: 'Mine', shared: { id: 'sr_bbbbbbbbbbbbbbbb', rev: 1, dirty: true }, _ts: NOW + 1000 };
+  stampPut(cur, next, { overRead: false, stamped: true, now: NOW });
+  assert.equal(next.routines[0].name, 'Mine');
+  assert.equal(next.routines[0].shared.rev, 1);
 });

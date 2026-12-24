@@ -3,12 +3,8 @@ import { useNavigate, useParams } from 'react-router-dom'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useStore } from '../store/useStore.js'
 import { useUI } from '../store/useUI.js'
-<<<<<<< HEAD
 import { useSocial } from '../store/useSocial.js'
-import { exOr } from '../lib/exercises.js'
-=======
 import { exOr } from '../lib/exercises.ts'
->>>>>>> refs/tags/v1.4.7
 import { activeProfile, exAvailable } from '../lib/equipment.js'
 import { uid, exerciseNameText } from '../lib/format.ts'
 import { t, exerciseNameFor, exerciseNameClass } from '../lib/i18n.js'
@@ -27,16 +23,11 @@ import { shareRoutineSheet } from '../components/RoutineShare.jsx'
 import SwipeRow from '../components/SwipeRow.jsx'
 import { RoutineFolderRow } from '../components/RoutineFolder.jsx'
 import { workoutControls } from '../lib/workout-controls.js'
-<<<<<<< HEAD
-import { copyRoutine, deleteRoutine, replaceSlotExercise } from '../lib/routines.js'
-import { markEntryUndone } from '../lib/sync-merge.js'
+import { copyRoutine, deleteRoutine, replaceSlotExercise } from '../lib/routines.ts'
+import { markEntryUndone } from '../lib/sync-merge.ts'
 import { payloadForRoutine, localizeSharedRoutine } from '../lib/social-sync.js'
 import { saveRoutine, leaveRoutine } from '../lib/social-api.js'
 import { SharedTag, RoutineMembersSheet, SocialHistorySheet, ShareRoutineSheet, routineLifecycle } from '../components/SocialSheets.jsx'
-=======
-import { copyRoutine, deleteRoutine, replaceSlotExercise } from '../lib/routines.ts'
-import { markEntryUndone } from '../lib/sync-merge.ts'
->>>>>>> refs/tags/v1.4.7
 import { speedUnitOf } from '../lib/speed.js'
 import { ROUTINE_POLICIES, POLICY_NAME, POLICY_DESC, profileRule, tmAtFor } from '../lib/progression.ts'
 import { mergeSlotEdit, EDITOR_KEYS } from '../lib/slot-edit.ts'
@@ -648,7 +639,6 @@ export default function RoutineEdit() {
       <button className="iconbtn" aria-label={t('Pick an icon')} onClick={() => glyphPicker(r.emoji, g => update(s => { s.routines.find(x => x.id === id).emoji = g }))}><Icon name={glyphOf(r.emoji)} /></button>
     </div>
 
-<<<<<<< HEAD
     {shared && <div className="card" style={{ marginBottom: 12 }}>
       <div className="row between" style={{ gap: 8 }}>
         <div className="row" style={{ gap: 6, minWidth: 0 }}>
@@ -673,12 +663,10 @@ export default function RoutineEdit() {
         </div>
       </div>}
     </div>}
-=======
     {/* A note for the whole routine (#1742, lib/routine-note.ts): shown at the top of its workouts. */}
     <textarea className="input routine-note" data-routine-note rows={2} maxLength={ROUTINE_NOTE_MAX} aria-label={t('Routine note')}
       placeholder={t('How to run this routine. Shown at the top of the workout.')} defaultValue={routineNoteOf(r)}
       onChange={e => update(s => { setRoutineNote(s.routines.find(x => x.id === id), e.target.value) })} />
->>>>>>> refs/tags/v1.4.7
 
     <div className="sect-b" style={{ marginBottom: 16 }}>
       <SelectRow icon="chartLine" title={t('Progression')} sheetTitle={t('Progression')}

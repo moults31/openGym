@@ -4,11 +4,11 @@
 // and its PRs are worked out against the history this profile already had. The share is a
 // snapshot; later edits to the sender's workout do not travel. The copy is labelled with who it
 // came from and the share id, which is also the guard against adding the same share twice.
-import { uid, todayISO } from './format.js'
+import { uid, todayISO } from './format.ts'
 import { convertExact, convertStep, mapEntryWeights } from './units.js'
-import { beatsWeight, betterWeight } from './exercises.js'
-import { isWarmupRow } from './workout-model.js'
-import { sessionPrs } from './finish-workout.js'
+import { beatsWeight, betterWeight } from './exercises.ts'
+import { isWarmupRow } from './workout-model.ts'
+import { sessionPrs } from './finish-workout.ts'
 import { insertChronological } from './backfill.js'
 
 const clone = v => (v === undefined ? null : JSON.parse(JSON.stringify(v)))

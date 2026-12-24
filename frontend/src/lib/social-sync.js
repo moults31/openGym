@@ -8,7 +8,7 @@
 // A followed schedule is applied, not resolved: `S.week` stays the one schedule every reader
 // uses, and S.socialSchedule remembers which entries belonged to the shared schedule so the next
 // change can take exactly those out again and leave the member's own routines alone.
-import { uid } from './format.js'
+import { uid } from './format.ts'
 import { convertExact, convertStep, mapTargetWeights } from './units.js'
 
 const clone = v => (v === undefined ? null : JSON.parse(JSON.stringify(v)))

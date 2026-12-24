@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { mergeStates } from './sync-merge.js'
+import { mergeStates } from './sync-merge.ts'
 
 const mirror = (rev, name, ts) => ({
   id: 'sr_aaaaaaaaaaaaaaaa', name, ex: [{ id: 'bench', sets: 3, reps: 8 }],
