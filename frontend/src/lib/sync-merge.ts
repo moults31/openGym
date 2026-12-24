@@ -935,8 +935,10 @@ export function mergeStates(a0: SyncDoc | null | undefined, b0: SyncDoc | null |
         // A shared routine is owned by the server's canonical object. A stale mirror must not
         // overwrite a newer one, whatever its device clock says: the higher `shared.rev` wins
         // whole (lib/social-sync.js). Local mirrors are never edited, so there is nothing to merge.
-        if (f === 'routines' && x?.shared?.id && alt?.shared?.id && x.shared.id === alt.shared.id) {
-          const a = Number(x.shared.rev) || 0, b = Number(alt.shared.rev) || 0
+        const xs = (x as { shared?: { id?: unknown; rev?: unknown } } | null)?.shared
+        const as = (alt as { shared?: { id?: unknown; rev?: unknown } } | null)?.shared
+        if (f === 'routines' && xs?.id && as?.id && xs.id === as.id) {
+          const a = Number(xs.rev) || 0, b = Number(as.rev) || 0
           if (a !== b) return clone(a > b ? x : alt)
         }
         return mergeEntry(x, alt)
