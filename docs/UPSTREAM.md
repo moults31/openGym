@@ -38,7 +38,7 @@ bypass the drift gate.
 | --- | --- | --- | --- |
 | 2026-12-02 | v1.4.5 | Baseline | Fork created; `custom` branched from `v1.4.5`. No sync conflicts yet. |
 | 2026-12-02 | v1.4.6 | Merged (#2), ancestry restored (#3) | Squash-only merge put the v1.4.6 tree on `custom` without the tag as an ancestor; #3 adds the merge commit the drift gate reads. No tree change beyond this log. |
-| 2026-12-24 | v1.4.7 | Merged | Resolved conflicts in `frontend/src/sheets.jsx`, `frontend/src/views/{Plan,RoutineEdit}.jsx`, `api/test/sync-stamps.test.js` and regenerated `website/api.html`; social imports follow upstream's `.ts` modules. Merged with a merge commit so the tag stays an ancestor for `drift`. |
+| 2026-12-24 | v1.4.7 | Merged (#7), ancestry restored | Resolved conflicts in `frontend/src/sheets.jsx`, `frontend/src/views/{Plan,RoutineEdit}.jsx`, `api/test/sync-stamps.test.js` and regenerated `website/api.html`; social imports follow upstream's `.ts` modules. The squash-only merge of #7 put the tag's tree on `custom` without the tag as an ancestor; a merge commit of `v1.4.7` (`-s ours`) restores the ancestry `drift` reads. |
 
 ## Decisions
 
